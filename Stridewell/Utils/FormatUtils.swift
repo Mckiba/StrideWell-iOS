@@ -115,4 +115,15 @@ enum FormatUtils {
             return String(format: "%d:%02d", h, m)
         }
     }
+
+    /// Converts total seconds to a race time with seconds at any length:
+    /// `5772 → "1:36:12"`, `2710 → "45:10"`.
+    static func raceTime(_ totalSeconds: Int) -> String {
+        let h = totalSeconds / 3600
+        let m = (totalSeconds % 3600) / 60
+        let s = totalSeconds % 60
+        return h > 0
+            ? String(format: "%d:%02d:%02d", h, m, s)
+            : String(format: "%d:%02d", m, s)
+    }
 }

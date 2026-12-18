@@ -21,11 +21,24 @@ struct GoalSummary: Codable {
     let runs_planned_to_date: Int
     let distance_completed_m: Double         // plan-attributable distance only
 
+    // Training cycle fields. Nil when the server doesn't track a cycle.
+    let cycle_id: String?
+    let cycle_kind: String?                  // "goal" | "recovery"
+    let cycle_status: String?                // "active" | "completed"
+    let cycle_goal_type: String?             // "race" | "fitness" | "base_building" | "return_to_running"
+    let goal_label: String?                  // race name or goal, e.g. "Lake Sammamish Half"
+    let goal_time_s: Int?
+    let end_date: String?                    // "YYYY-MM-DD"
+    let days_until_end: Int?                 // 0 on the end day and after completion
+    let is_final_week: Bool?                 // 0 to 6 days left in an active goal
+    let completion: GoalCompletion?          // nil until the goal is completed
+
     // MARK: - Computed
 
-    /// Human-readable goal label. Prefers the server-rendered label; falls back
+    /// Human-readable goal label. Prefers the server-rendered labels; falls back
     /// to a local lookup when the server didn't provide one.
     var goalName: String {
+        if let label = goal_label, !label.isEmpty { return label }
         if let label = goal_race_distance_label, !label.isEmpty { return label }
         guard goal_type == "race", let dist = goal_race_distance_m else { return "Training Goal" }
         switch dist {
@@ -61,6 +74,24 @@ struct GoalSummary: Codable {
             : 0
     }
 
+    /// Where the goal is in its lifecycle. Completion wins over the countdown.
+    var phase: GoalPhase {
+        if let completion {
+            switch completion.race_result {
+            case "pending":
+                return .resultPending
+            case "detected", "manual":
+                return .raceFinished(timeSeconds: completion.finish_time_s)
+            default:
+                return .completed
+            }
+        }
+        if is_final_week == true, let days = days_until_end {
+            return .finalWeek(isRace: goal_type == "race", daysLeft: days)
+        }
+        return .active
+    }
+
     /// Race date formatted as "March 7th" for display.
     var formattedRaceDate: String? {
         guard let dateStr = goal_race_date,
@@ -82,4 +113,28 @@ struct GoalSummary: Codable {
         f.numberStyle = .ordinal
         return f
     }()
+}
+
+/// Outcome of a completed goal, shown until the next plan starts.
+struct GoalCompletion: Codable {
+    let cycle_id: String
+    let completed_at: String?                // server timestamp, "2026-02-15 18:00:00+00"
+    let recap_status: String?
+    let race_result: String?                 // "detected" | "manual" | "pending" | "did_not_race" — nil for non-race goals
+    let finish_time_s: Int?
+    let goal_met: Bool?                      // nil without both a finish time and a goal time
+    let headline: String
+    let message: String
+    let distance_m: Double                   // same value as distance_completed_m
+    let dismissed: Bool
+}
+
+/// Display state of the goal card.
+enum GoalPhase: Equatable {
+    case active
+    case finalWeek(isRace: Bool, daysLeft: Int)
+    case raceFinished(timeSeconds: Int?)
+    case resultPending
+    /// Completed with no race result to show.
+    case completed
 }

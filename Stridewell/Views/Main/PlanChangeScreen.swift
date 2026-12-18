@@ -244,25 +244,39 @@ struct PlanChangeScreen: View {
 
     private func triggerLabel(_ trigger: DecisionTrigger) -> String {
         switch trigger {
-        case .new_activity:           return "Run completed"
-        case .missed_workout:         return "Missed workout"
-        case .reflection_submitted:   return "Reflection submitted"
-        case .user_requested_recalc:  return "Recalculation requested"
-        case .fatigue_flag:           return "High fatigue detected"
-        case .injury_flag:            return "Injury reported"
-        case .onboarding:             return "Initial plan created"
+        case .new_activity:             return "Run completed"
+        case .missed_workout:           return "Missed workout"
+        case .modified_workout:         return "Workout changed"
+        case .reflection_submitted:     return "Reflection submitted"
+        case .user_requested_recalc:    return "Recalculation requested"
+        case .fatigue_flag:             return "High fatigue detected"
+        case .injury_flag:              return "Injury reported"
+        case .fitness_profile_updated:  return "Fitness updated"
+        case .onboarding:               return "Initial plan created"
+        case .block_review_drift,
+             .block_review_replan:      return "Weekly review"
+        case .cycle_completed:          return "Goal completed"
+        case .maintenance_extended:     return "Maintenance week added"
+        case .unknown:                  return "Plan updated"
         }
     }
 
     private func triggerIcon(_ trigger: DecisionTrigger) -> String {
         switch trigger {
-        case .new_activity:           return "figure.run"
-        case .missed_workout:         return "calendar.badge.minus"
-        case .reflection_submitted:   return "text.badge.checkmark"
-        case .user_requested_recalc:  return "arrow.triangle.2.circlepath"
-        case .fatigue_flag:           return "battery.25"
-        case .injury_flag:            return "bandage"
-        case .onboarding:             return "sparkles"
+        case .new_activity:             return "figure.run"
+        case .missed_workout:           return "calendar.badge.minus"
+        case .modified_workout:         return "pencil"
+        case .reflection_submitted:     return "text.badge.checkmark"
+        case .user_requested_recalc:    return "arrow.triangle.2.circlepath"
+        case .fatigue_flag:             return "battery.25"
+        case .injury_flag:              return "bandage"
+        case .fitness_profile_updated:  return "chart.line.uptrend.xyaxis"
+        case .onboarding:               return "sparkles"
+        case .block_review_drift,
+             .block_review_replan:      return "calendar.badge.checkmark"
+        case .cycle_completed:          return "flag.checkered"
+        case .maintenance_extended:     return "calendar.badge.plus"
+        case .unknown:                  return "calendar"
         }
     }
 
