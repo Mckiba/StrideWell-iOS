@@ -58,19 +58,15 @@ enum FormatUtils {
     /// - Metric:   `330 → "5:30 /km"`,  `240 → "4:00 /km"`
     /// - Imperial: `330 → "8:51 /mi"`,  `240 → "6:26 /mi"`
     static func pace(_ secondsPerKm: Double, unit: UnitSystem = .metric) -> String {
-        switch unit {
-        case .metric:
-            let total = Int(secondsPerKm.rounded())
-            let minutes = total / 60
-            let seconds = total % 60
-            return String(format: "%d:%02d /km", minutes, seconds)
-        case .imperial:
-            let secondsPerMile = secondsPerKm * 1.60934
-            let total = Int(secondsPerMile.rounded())
-            let minutes = total / 60
-            let seconds = total % 60
-            return String(format: "%d:%02d /mi", minutes, seconds)
-        }
+        "\(paceClock(secondsPerKm, unit: unit)) \(unit == .metric ? "/km" : "/mi")"
+    }
+
+    /// Pace without its unit, for a start and end pair: `330 → "5:30"` (metric),
+    /// `330 → "8:51"` (imperial).
+    static func paceClock(_ secondsPerKm: Double, unit: UnitSystem = .metric) -> String {
+        let perUnit = unit == .metric ? secondsPerKm : secondsPerKm * 1.60934
+        let total = Int(perUnit.rounded())
+        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     /// Formats a pace range (seconds/km) as `"m:ss–m:ss /unit"`.
@@ -114,6 +110,13 @@ enum FormatUtils {
             let m = (totalSeconds % 3600) / 60
             return String(format: "%d:%02d", h, m)
         }
+    }
+
+    /// Hours and minutes for long totals: `153_960 → "42h 46m"`, `2_820 → "47m"`.
+    static func hoursMinutes(_ totalSeconds: Int) -> String {
+        let h = totalSeconds / 3600
+        let m = (totalSeconds % 3600) / 60
+        return h > 0 ? "\(h)h \(m)m" : "\(m)m"
     }
 
     /// Converts total seconds to a race time with seconds at any length:

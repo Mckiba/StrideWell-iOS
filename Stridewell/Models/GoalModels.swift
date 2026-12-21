@@ -31,7 +31,7 @@ struct GoalSummary: Codable {
     let end_date: String?                    // "YYYY-MM-DD"
     let days_until_end: Int?                 // 0 on the end day and after completion
     let is_final_week: Bool?                 // 0 to 6 days left in an active goal
-    let completion: GoalCompletion?          // nil until the goal is completed
+    var completion: GoalCompletion?          // nil until the goal is completed
 
     // MARK: - Computed
 
@@ -72,6 +72,19 @@ struct GoalSummary: Codable {
         runs_planned_to_date > 0
             ? min(1.0, Double(runs_completed) / Double(runs_planned_to_date))
             : 0
+    }
+
+    /// The completed goal the home widget shows, until the athlete dismisses it.
+    var widgetCompletion: GoalCompletion? {
+        guard let completion, !completion.dismissed else { return nil }
+        return completion
+    }
+
+    /// The completed goal whose recap the goal card opens, also after the widget
+    /// is dismissed. Nil while the plan runs and for plans that ended without a recap.
+    var recapCompletion: GoalCompletion? {
+        guard let completion, completion.recap_status != nil else { return nil }
+        return completion
     }
 
     /// Where the goal is in its lifecycle. Completion wins over the countdown.
@@ -119,14 +132,14 @@ struct GoalSummary: Codable {
 struct GoalCompletion: Codable {
     let cycle_id: String
     let completed_at: String?                // server timestamp, "2026-02-15 18:00:00+00"
-    let recap_status: String?
+    let recap_status: String?                // "pending" | "ready" | "failed", nil without a recap
     let race_result: String?                 // "detected" | "manual" | "pending" | "did_not_race" — nil for non-race goals
     let finish_time_s: Int?
     let goal_met: Bool?                      // nil without both a finish time and a goal time
     let headline: String
     let message: String
     let distance_m: Double                   // same value as distance_completed_m
-    let dismissed: Bool
+    var dismissed: Bool                      // widget closed, or 14 days since completion
 }
 
 /// Display state of the goal card.

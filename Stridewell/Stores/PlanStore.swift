@@ -128,6 +128,13 @@ final class PlanStore {
         }
     }
 
+    /// Hides the goal widget straight away; the server records the dismissal separately.
+    func markGoalWidgetDismissed() {
+        guard var summary = goalSummary, summary.completion != nil else { return }
+        summary.completion?.dismissed = true
+        setGoalSummary(summary)
+    }
+
     func setRecentRuns(_ runs: [Run]) {
         cachedRecentRuns = runs
         if let data = try? JSONEncoder().encode(runs) {

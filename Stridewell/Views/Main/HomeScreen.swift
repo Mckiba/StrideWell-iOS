@@ -21,6 +21,7 @@ struct HomeScreen: View {
     @Environment(\.settingsStore) private var settingsStore
     @Environment(\.locationStore) private var locationStore
     @Environment(\.homeCardsStore) private var homeCardsStore
+    @Environment(\.notificationStore) private var notificationStore
 
     @State private var screenState: LoadableState<Void> = .loading
     @State private var retryTrigger = false
@@ -29,6 +30,8 @@ struct HomeScreen: View {
     @State private var showPlanChange = false
     @State private var selectedRun: Run? = nil
     @State private var selectedDay: PlanDay? = nil
+    @State private var showRecap = false
+    @State private var recapCycleId: String? = nil
 
     var body: some View {
         ZStack(alignment: .center) {
@@ -61,6 +64,7 @@ struct HomeScreen: View {
                         }
                         goalSection
                         bannerCarousel
+                        goalWidgetSection
                         todayWorkoutSection
                         recentActivitiesSection
                     }
@@ -95,6 +99,14 @@ struct HomeScreen: View {
             RunDetailScreen(run: run)
         }
         .navigationDestination(isPresented: $showPlanChange) { PlanChangeScreen() }
+        .navigationDestination(isPresented: $showRecap) {
+            if let recapCycleId { GoalRecapScreen(cycleId: recapCycleId) }
+        }
+        .onChange(of: notificationStore.pendingRecapCycleId, initial: true) { _, cycleId in
+            guard let cycleId else { return }
+            notificationStore.pendingRecapCycleId = nil
+            openRecap(cycleId)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .openReflection)) { _ in
             showReflection = true
         }
@@ -199,8 +211,42 @@ struct HomeScreen: View {
     @ViewBuilder
     private var goalSection: some View {
         if let summary = planStore.goalSummary {
-            GoalCardView(summary: summary)
+            if let completion = summary.recapCompletion {
+                GoalCardView(summary: summary)
+                    .contentShape(Rectangle())
+                    .onTapGesture { openRecap(completion.cycle_id) }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Opens your goal recap")
+            } else {
+                GoalCardView(summary: summary)
+            }
         }
+    }
+
+    // MARK: - Goal Widget
+
+    @ViewBuilder
+    private var goalWidgetSection: some View {
+        if let completion = planStore.goalSummary?.widgetCompletion {
+            GoalWidgetView(
+                completion: completion,
+                onOpen: { openRecap(completion.cycle_id) },
+                onDismiss: { dismissGoalWidget(cycleId: completion.cycle_id) }
+            )
+            .transition(.opacity)
+        }
+    }
+
+    private func openRecap(_ cycleId: String) {
+        guard !cycleId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        recapCycleId = cycleId
+        showRecap = true
+    }
+
+    private func dismissGoalWidget(cycleId: String) {
+        withAnimation { planStore.markGoalWidgetDismissed() }
+        Task { _ = await apiClient.dismissRecap(cycleId: cycleId) }
     }
 
     // MARK: - Section 3: Banner Carousel
