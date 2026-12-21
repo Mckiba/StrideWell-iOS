@@ -14,6 +14,8 @@ struct MainContainerView: View {
 
     @Environment(\.notificationStore) private var notificationStore
     @Environment(\.weatherStore) private var weatherStore
+    @Environment(\.nextPlanStore) private var nextPlanStore
+    @Environment(\.apiClient) private var apiClient
 
     @State private var selectedTab: MainTab = .home
     private let stormTabs: Set<MainTab> = [.home, .activities, .settings, .search]
@@ -34,6 +36,7 @@ struct MainContainerView: View {
     // MARK: - Body
 
     var body: some View {
+        @Bindable var nextPlanStore = nextPlanStore
         ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {
                     Tab(value: MainTab.home) {
@@ -110,8 +113,23 @@ struct MainContainerView: View {
                     case .goalRecap:
                         // HomeScreen opens the recap from notificationStore.pendingRecapCycleId.
                         selectedTab = .home
+                    case .nextPlan:
+                        // The reveal opens over Home when the plan is still ready.
+                        selectedTab = .home
                     }
                     notificationStore.clearDeepLink()
+                }
+                .onChange(of: notificationStore.pendingNextPlanRequestId, initial: true) { _, requestId in
+                    guard let requestId else { return }
+                    notificationStore.pendingNextPlanRequestId = nil
+                    Task { await nextPlanStore.openFromPush(requestId: requestId, apiClient: apiClient) }
+                }
+                .onChange(of: nextPlanStore.confirmedPlanVersionId) { _, planVersionId in
+                    // A new plan was confirmed: back to Home, where the goal card shows it.
+                    if planVersionId != nil { selectedTab = .home }
+                }
+                .fullScreenCover(isPresented: $nextPlanStore.isPresented) {
+                    NextPlanFlowView()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .switchToActivities)) { _ in
                     selectedTab = .activities

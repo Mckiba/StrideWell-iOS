@@ -15,6 +15,7 @@ struct PlanScreen: View {
     @Environment(\.authStore) private var authStore
     @Environment(\.settingsStore) private var settingsStore
     @Environment(\.connectivityStore) private var connectivityStore
+    @Environment(\.nextPlanStore) private var nextPlanStore
 
     @State private var screenState: LoadableState<Void> = .loading
     @State private var retryTrigger = false
@@ -24,6 +25,7 @@ struct PlanScreen: View {
     @State private var selectedDay: PlanDay? = nil
     @State private var selectedRun: Run? = nil
     @State private var showPlanChange = false
+    @State private var nextGoalCycleId: String? = nil
 
     var body: some View {
         ZStack {
@@ -71,8 +73,23 @@ struct PlanScreen: View {
             RunDetailScreen(run: run)
         }
         .navigationDestination(isPresented: $showPlanChange) { PlanChangeScreen() }
+        .navigationDestination(item: $nextGoalCycleId) { cycleId in
+            NextGoalScreen(cycleId: cycleId)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .openPlanChange)) { _ in
             showPlanChange = true
+        }
+        .task(id: planStore.goalSummary?.isRecovering) {
+            guard planStore.goalSummary?.isRecovering == true else { return }
+            await nextPlanStore.refreshStatus(apiClient: apiClient)
+        }
+        .onChange(of: nextPlanStore.confirmedPlanVersionId) { _, planVersionId in
+            // The new plan starts this week.
+            guard planVersionId != nil else { return }
+            nextGoalCycleId = nil
+            selectedMonday = DateUtils.mondayOfWeek(containing: Date())
+            weekRuns = []
+            Task { await loadWeek(for: selectedMonday) }
         }
     }
 
@@ -86,6 +103,7 @@ struct PlanScreen: View {
                         lastFetchDate: planStore.lastFetched(for: DateUtils.format(selectedMonday))
                     )
                 }
+                nextGoalSection
                 planChangeBannerSection
                 weekNavigator
                 WeekOverviewCard(
@@ -102,6 +120,48 @@ struct PlanScreen: View {
             .padding(.vertical, Spacing.md)
         }
         .refreshable { await loadWeek(for: selectedMonday, forceRefresh: true) }
+    }
+
+    // MARK: - Next Goal
+
+    /// While recovering after a completed goal: the way into "What's next", or
+    /// back to a next plan that is being built or waiting for confirmation.
+    @ViewBuilder
+    private var nextGoalSection: some View {
+        if let summary = planStore.goalSummary, summary.isRecovering {
+            let status = nextPlanStore.status
+            CardView {
+                HStack {
+                    VStack(alignment: .leading, spacing: Spacing.xs) {
+                        Text("Recovery week")
+                            .font(.cardCaption.weight(.semibold))
+                            .textCase(.uppercase)
+                            .foregroundStyle(.secondary)
+                        Text(status?.isReady == true ? "Your next plan is ready"
+                             : status?.isBuilding == true ? "Your next plan is being built"
+                             : "Choose your next goal")
+                            .font(.cardTitle)
+                        Text(status?.isReady == true ? "Review it and start training"
+                             : status?.isBuilding == true ? "We'll let you know when it's ready"
+                             : "A new race, more fitness, or easy running for now")
+                            .font(.cardCaption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { openNextGoal(summary) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    private func openNextGoal(_ summary: GoalSummary) {
+        if nextPlanStore.resume() { return }
+        nextGoalCycleId = summary.completion?.cycle_id ?? summary.cycle_id ?? ""
     }
 
     // MARK: - Plan Change Banner

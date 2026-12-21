@@ -27,6 +27,7 @@ extension EnvironmentValues {
     @Entry var activityStore: ActivityStore = EnvironmentDefaults.activityStore
     @Entry var connectivityStore: ConnectivityStore = EnvironmentDefaults.connectivityStore
     @Entry var homeCardsStore: HomeCardsStore = EnvironmentDefaults.homeCardsStore
+    @Entry var nextPlanStore: NextPlanStore = EnvironmentDefaults.nextPlanStore
 }
 
 /// Built once. SwiftUI reads a key's default each time `.environment(_:_:)` sets that key,
@@ -47,6 +48,7 @@ private enum EnvironmentDefaults {
     static let activityStore = ActivityStore()
     static let connectivityStore = ConnectivityStore()
     static let homeCardsStore = HomeCardsStore()
+    static let nextPlanStore = NextPlanStore()
 }
 
 // MARK: - Password Reset State
@@ -106,6 +108,7 @@ struct StridewellApp: App {
     @State private var activityStore = ActivityStore()
     @State private var connectivityStore = ConnectivityStore()
     @State private var homeCardsStore = HomeCardsStore()
+    @State private var nextPlanStore = NextPlanStore()
     @State private var pendingReset: PendingReset?
     private let apiClient: APIClient
     private let heatmapViewModel: HeatmapViewModel
@@ -146,6 +149,7 @@ struct StridewellApp: App {
                         activitiesStore.reset()
                         activitySummaryStore.reset()
                         homeCardsStore.reset()
+                        nextPlanStore.reset()
                         if let previousUserId {
                             HeatmapCache().clearAll(userId: previousUserId)
                         }
@@ -176,6 +180,7 @@ struct StridewellApp: App {
                 .environment(\.activityStore, activityStore)
                 .environment(\.connectivityStore, connectivityStore)
                 .environment(\.homeCardsStore, homeCardsStore)
+                .environment(\.nextPlanStore, nextPlanStore)
                 .onReceive(NotificationCenter.default.publisher(for: .apnsTokenReceived)) { notification in
                     guard let token = notification.object as? String,
                           authStore.isAuthenticated else { return }
@@ -207,6 +212,10 @@ struct StridewellApp: App {
                     }
                     if deepLink == "plan_change", let pvId = userInfo["plan_version_id"] as? String {
                         planStore.setCurrentPlanVersionId(pvId)
+                    }
+                    if deepLink == NotificationStore.DeepLink.nextPlan.rawValue {
+                        // The build finished: the recap and Plan tab offer to review it.
+                        Task { await nextPlanStore.refreshStatus(apiClient: apiClient) }
                     }
                     if deepLink == NotificationStore.DeepLink.goalRecap.rawValue {
                         // The recap is ready, so the home widget's copy may have changed.

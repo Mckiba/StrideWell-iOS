@@ -19,6 +19,7 @@ final class NotificationStore {
         case planReveal  = "plan_reveal"
         case reflection  = "reflection_reminder"
         case goalRecap   = "goal_recap"
+        case nextPlan    = "next_plan"
     }
 
     var pendingDeepLink: DeepLink? = nil
@@ -26,12 +27,19 @@ final class NotificationStore {
     /// Cycle whose recap a tapped "recap ready" push opens. HomeScreen consumes it.
     var pendingRecapCycleId: String? = nil
 
+    /// Build a tapped "next plan ready" push points at. Empty when the push
+    /// carried no request id. MainContainerView consumes it.
+    var pendingNextPlanRequestId: String? = nil
+
     /// Queues the screen a tapped push asks for. `payload` is the push's userInfo,
     /// which carries the ids a deep link needs, such as `cycle_id`.
     func receive(deepLink raw: String, payload: [AnyHashable: Any]?) {
         guard let deepLink = DeepLink(rawValue: raw) else { return }
         if deepLink == .goalRecap, let cycleId = payload?["cycle_id"] as? String, !cycleId.isEmpty {
             pendingRecapCycleId = cycleId
+        }
+        if deepLink == .nextPlan {
+            pendingNextPlanRequestId = payload?["request_id"] as? String ?? ""
         }
         pendingDeepLink = deepLink
     }

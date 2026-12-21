@@ -35,6 +35,9 @@ enum APIEndpoints {
 
     // MARK: Training cycles (plan completion)
     static let cycles            = "/cycles"        // /cycles/:id/recap, /cycles/:id/race-result
+    static let cyclesNext        = "/cycles/next"
+    static let cyclesNextStatus  = "/cycles/next/status"
+    static let cyclesNextConfirm = "/cycles/next/confirm"
 
     // MARK: Runs (M7, Heatmap, Detail)
     static let runsRecent        = "/runs/recent"
