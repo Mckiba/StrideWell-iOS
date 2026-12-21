@@ -94,15 +94,24 @@ final class GoalRecapStore {
             recordedResult = response
             // Recaps fetched before the save are out of date.
             generation += 1
-            if case .success(let summary) = await apiClient.goalSummary() {
-                planStore.setGoalSummary(summary)
-            }
+            await refreshGoalSummary(apiClient: apiClient, planStore: planStore)
             await load(apiClient: apiClient)
             return nil
         case .failure(let status, let message):
-            // The result may already be in, from another device or a synced run.
-            if status == 409 { await load(apiClient: apiClient) }
+            // 409: the result is already in, from another device or a synced run,
+            // so Home and the recap are behind.
+            if status == 409 {
+                await refreshGoalSummary(apiClient: apiClient, planStore: planStore)
+                await load(apiClient: apiClient)
+            }
             return Self.errorMessage(status: status, fallback: message)
+        }
+    }
+
+    /// Updates the goal card and widget on Home. A failure keeps what Home has.
+    private func refreshGoalSummary(apiClient: APIClient, planStore: PlanStore) async {
+        if case .success(let summary) = await apiClient.goalSummary() {
+            planStore.setGoalSummary(summary)
         }
     }
 

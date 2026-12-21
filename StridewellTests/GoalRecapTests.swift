@@ -298,6 +298,18 @@ final class GoalRecapTests: XCTestCase {
         XCTAssertEqual(message, "Your race result is already recorded.")
         XCTAssertEqual(store.recap?.race_result, "detected")
         XCTAssertFalse(store.isSubmitting)
+        // Home's goal card and widget are behind too.
+        XCTAssertEqual(StubURLProtocol.paths(),
+                       ["/cycles/cyc_1/race-result", "/plan/goal-summary", "/cycles/cyc_1/recap"])
+    }
+
+    func testRejectedResultMakesNoOtherRequest() async {
+        StubURLProtocol.handler = { _ in .status(400, body: #"{"error":"finish_time_s out of range"}"#) }
+        let store = keep(GoalRecapStore(cycleId: "cyc_1"))
+        let message = await store.submit(.finishTime(5772), apiClient: makeClient(), planStore: keep(PlanStore()))
+        XCTAssertEqual(message, "That result wasn't accepted. Check it and try again.")
+        XCTAssertNil(store.recordedResult)
+        XCTAssertEqual(StubURLProtocol.paths(), ["/cycles/cyc_1/race-result"])
     }
 
     func testMissingRecapShowsEmptyState() async {
@@ -331,6 +343,8 @@ final class GoalRecapTests: XCTestCase {
         let message = await store.submit(.finishTime(5772), apiClient: makeClient(), planStore: keep(PlanStore()))
         XCTAssertNil(message)
         XCTAssertTrue(store.needsPolling)
+        XCTAssertEqual(StubURLProtocol.paths(),
+                       ["/cycles/cyc_1/race-result", "/plan/goal-summary", "/cycles/cyc_1/recap"])
         let recap = try XCTUnwrap(store.recap)
 
         let withSaved = GoalRecapPresentation(recap: recap, unit: .imperial, recordedResult: store.recordedResult)
