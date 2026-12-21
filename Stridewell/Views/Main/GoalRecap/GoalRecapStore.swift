@@ -19,6 +19,15 @@ final class GoalRecapStore {
     /// their own errors inline.
     var alertMessage: String? = nil
 
+    /// The result recorded on this screen. The recap keeps its old stats until
+    /// it is rebuilt, so the race card shows this in the meantime.
+    private(set) var recordedResult: RaceResultResponse? = nil
+
+    /// Bumped by every load and every recorded result. A response is applied
+    /// only if nothing newer started while it was in flight, so a slow, older
+    /// response can't replace a newer one.
+    private var generation = 0
+
     init(cycleId: String) {
         self.cycleId = cycleId
     }
@@ -31,10 +40,22 @@ final class GoalRecapStore {
     /// True while the recap is being built or rebuilt.
     var needsPolling: Bool { recap?.isPending == true }
 
+    /// False for a blank cycle id, which no recap can have.
+    private var hasCycle: Bool { !cycleId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     // MARK: - Loading
 
     func load(apiClient: APIClient) async {
-        switch await apiClient.goalRecap(cycleId: cycleId) {
+        guard hasCycle else {
+            state = .empty
+            return
+        }
+        generation += 1
+        let current = generation
+        let result = await apiClient.goalRecap(cycleId: cycleId)
+        guard current == generation else { return }
+
+        switch result {
         case .success(let recap):
             state = .loaded(recap)
         case .failure(let status, let message):
@@ -44,12 +65,20 @@ final class GoalRecapStore {
         }
     }
 
-    /// Reloads with back-off until the recap is no longer pending, or the task is cancelled.
-    func pollWhilePending(apiClient: APIClient) async {
-        await Polling.exponentialBackoff {
+    /// Reloads with back-off until the recap is no longer pending, or the task
+    /// is cancelled. `interval` is the first wait and the step it grows by.
+    func pollWhilePending(apiClient: APIClient, interval: Duration = .seconds(3)) async {
+        await Polling.exponentialBackoff(initial: interval, max: interval * 5, step: interval) {
             await self.load(apiClient: apiClient)
             return !self.needsPolling
         }
+    }
+
+    /// Tells the server the recap was opened. A failure is ignored: the next
+    /// visit sends it again.
+    func markSeen(apiClient: APIClient) async {
+        guard hasCycle else { return }
+        _ = await apiClient.markRecapSeen(cycleId: cycleId)
     }
 
     // MARK: - Race Result
@@ -61,7 +90,10 @@ final class GoalRecapStore {
         defer { isSubmitting = false }
 
         switch await apiClient.recordRaceResult(cycleId: cycleId, result) {
-        case .success:
+        case .success(let response):
+            recordedResult = response
+            // Recaps fetched before the save are out of date.
+            generation += 1
             if case .success(let summary) = await apiClient.goalSummary() {
                 planStore.setGoalSummary(summary)
             }

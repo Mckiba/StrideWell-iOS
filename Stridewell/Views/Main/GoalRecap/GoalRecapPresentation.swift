@@ -12,6 +12,8 @@ struct GoalRecapPresentation {
 
     let recap: GoalRecap
     let unit: UnitSystem
+    /// The result just recorded on the recap screen, if any.
+    var recordedResult: RaceResultResponse? = nil
 
     private var stats: RecapStats? { recap.stats }
 
@@ -54,6 +56,13 @@ struct GoalRecapPresentation {
             return .didNotRace(headline: recap.headline, message: recap.message)
         case "detected", "manual":
             guard let goal = stats?.goal else { return .loading }
+            // A saved result reaches the stats only when the recap is rebuilt.
+            if goal.race_result == "pending" {
+                if let finish = recordedResult?.finish_time_s {
+                    return .finished(FinishedRace(recordedFinish: finish, goal: goal, unit: unit))
+                }
+                if recap.isPending { return .loading }
+            }
             return .finished(FinishedRace(goal: goal, unit: unit))
         default:
             return nil
@@ -79,6 +88,18 @@ struct GoalRecapPresentation {
             margin = goal.margin_s.map { Self.marginText($0) }
             distance = goal.distance_m.map { FormatUtils.distance($0, unit: unit) }
             avgPace = goal.avg_pace_s_per_km.map { FormatUtils.pace($0, unit: unit) }
+            goalTime = goal.goal_time_s.map { FormatUtils.raceTime($0) }
+        }
+
+        /// A finish time saved before the recap is rebuilt, set against the goal's
+        /// distance and time the way the rebuilt stats will be.
+        init(recordedFinish finish: Int, goal: RecapStats.Goal, unit: UnitSystem) {
+            finishTime = FormatUtils.raceTime(finish)
+            margin = goal.goal_time_s.map { Self.marginText($0 - finish) }
+            distance = goal.distance_m.map { FormatUtils.distance($0, unit: unit) }
+            avgPace = goal.distance_m.flatMap { metres in
+                metres > 0 ? FormatUtils.pace(Double(finish) / (metres / 1000), unit: unit) : nil
+            }
             goalTime = goal.goal_time_s.map { FormatUtils.raceTime($0) }
         }
 

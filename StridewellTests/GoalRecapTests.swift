@@ -3,7 +3,8 @@
 //  StridewellTests
 //
 //  Goal recap decoding, the race result request body, the rules that turn
-//  stats into display strings, the recap endpoints and the recap push link.
+//  stats into display strings, the recap endpoints, the recap store (polling,
+//  stale responses, a saved result during the rebuild) and the recap push link.
 //
 
 import XCTest
@@ -55,6 +56,24 @@ final class GoalRecapTests: XCTestCase {
       "went_well": ["Every long run done."], "to_work_on": ["Tempo pacing."],
       "carry_forward": ["Start tempo runs easier."],
       "next_step_suggestion": { "choice": "race", "reason": "Fitness is fresh." }
+    }
+    """
+
+    /// Stats as the server keeps them after a result is saved and before the
+    /// recap is rebuilt: still without the race result.
+    private static let staleStatsJSON = statsJSON
+        .replacingOccurrences(of: #""race_result": "detected""#, with: #""race_result": "pending""#)
+        .replacingOccurrences(
+            of: #""finish_time_s": 5772, "goal_met": true, "margin_s": 228, "avg_pace_s_per_km": 274.0"#,
+            with: #""finish_time_s": null, "goal_met": null, "margin_s": null, "avg_pace_s_per_km": null"#
+        )
+
+    /// The response to a saved finish time.
+    private static let savedResultJSON = """
+    {
+      "cycle_id": "cyc_1", "race_result": "manual", "did_not_race_reason": null, "finish_time_s": 5772,
+      "goal_met": true, "recap_status": "pending", "headline": "You crushed it.",
+      "message": "You finished in 1:36:12, 3:48 under your goal."
     }
     """
 
@@ -288,6 +307,167 @@ final class GoalRecapTests: XCTestCase {
         guard case .empty = store.state else { return XCTFail("expected the empty state") }
     }
 
+    // MARK: - Store
+
+    func testStaleStatsFixtureHasNoResult() throws {
+        let goal = try XCTUnwrap(decode(recapJSON(stats: Self.staleStatsJSON)).stats?.goal)
+        XCTAssertEqual(goal.race_result, "pending")
+        XCTAssertNil(goal.finish_time_s)
+        XCTAssertNil(goal.avg_pace_s_per_km)
+    }
+
+    func testRecordedResultShowsUntilTheRecapIsRebuilt() async throws {
+        let rebuilding = recapJSON(status: "pending", raceResult: "\"manual\"",
+                                   stats: Self.staleStatsJSON, narrative: "null")
+        let saved = Self.savedResultJSON
+        StubURLProtocol.handler = { request in
+            switch request.url?.path {
+            case "/cycles/cyc_1/race-result": return .status(200, body: saved)
+            case "/cycles/cyc_1/recap": return .status(200, body: rebuilding)
+            default: return .status(404, body: "{}")
+            }
+        }
+        let store = keep(GoalRecapStore(cycleId: "cyc_1"))
+        let message = await store.submit(.finishTime(5772), apiClient: makeClient(), planStore: keep(PlanStore()))
+        XCTAssertNil(message)
+        XCTAssertTrue(store.needsPolling)
+        let recap = try XCTUnwrap(store.recap)
+
+        let withSaved = GoalRecapPresentation(recap: recap, unit: .imperial, recordedResult: store.recordedResult)
+        guard case .finished(let race) = withSaved.raceCard else { return XCTFail("expected the saved time") }
+        XCTAssertEqual(race.finishTime, "1:36:12")
+        XCTAssertEqual(race.margin, "3:48 under goal")
+        XCTAssertEqual(race.avgPace, "7:20 /mi")
+        XCTAssertEqual(race.goalTime, "1:40:00")
+
+        // Opened again later, without the saved result: the card waits for the rebuild.
+        XCTAssertEqual(GoalRecapPresentation(recap: recap, unit: .imperial).raceCard, .loading)
+
+        // A failed rebuild keeps the saved time.
+        let failed = try decode(recapJSON(status: "failed", raceResult: "\"manual\"",
+                                          stats: Self.staleStatsJSON, narrative: "null"))
+        XCTAssertEqual(
+            GoalRecapPresentation(recap: failed, unit: .imperial, recordedResult: store.recordedResult).raceCard,
+            withSaved.raceCard
+        )
+
+        // Once rebuilt, the stats take over.
+        let rebuilt = try decode(recapJSON(raceResult: "\"manual\""))
+        let final = GoalRecapPresentation(recap: rebuilt, unit: .imperial, recordedResult: store.recordedResult)
+        guard case .finished(let rebuiltRace) = final.raceCard else { return XCTFail("expected the rebuilt time") }
+        XCTAssertEqual(rebuiltRace.avgPace, "7:21 /mi")
+    }
+
+    func testRecapFetchedBeforeTheSaveIsDiscarded() async throws {
+        let beforeSave = recapJSON(raceResult: "\"pending\"", stats: Self.staleStatsJSON, narrative: "null")
+        let afterSave = recapJSON(status: "pending", raceResult: "\"manual\"",
+                                  stats: Self.staleStatsJSON, narrative: "null")
+        let saved = Self.savedResultJSON
+        let recapRequests = RequestCounter()
+        StubURLProtocol.handler = { request in
+            switch request.url?.path {
+            case "/cycles/cyc_1/race-result":
+                return .status(200, body: saved)
+            case "/cycles/cyc_1/recap":
+                // The first fetch leaves before the save and lands after it.
+                return recapRequests.next() == 1
+                    ? .delayed(0.5, .status(200, body: beforeSave))
+                    : .status(200, body: afterSave)
+            default:
+                return .status(404, body: "{}")
+            }
+        }
+        let client = makeClient()
+        let store = keep(GoalRecapStore(cycleId: "cyc_1"))
+        let slowLoad = Task { await store.load(apiClient: client) }
+        try await waitUntil { StubURLProtocol.paths().count == 1 }
+
+        _ = await store.submit(.finishTime(5772), apiClient: client, planStore: keep(PlanStore()))
+        XCTAssertEqual(store.recap?.race_result, "manual")
+
+        await slowLoad.value
+        XCTAssertEqual(store.recap?.race_result, "manual")
+        XCTAssertNotEqual(GoalRecapPresentation(recap: try XCTUnwrap(store.recap), unit: .metric).raceCard, .entry)
+    }
+
+    func testPollingStopsOnceTheRecapIsBuilt() async {
+        let building = recapJSON(status: "pending", raceResult: "\"manual\"",
+                                 stats: Self.staleStatsJSON, narrative: "null")
+        let ready = recapJSON(raceResult: "\"manual\"")
+        let recapRequests = RequestCounter()
+        StubURLProtocol.handler = { _ in .status(200, body: recapRequests.next() < 3 ? building : ready) }
+
+        let store = keep(GoalRecapStore(cycleId: "cyc_1"))
+        await store.pollWhilePending(apiClient: makeClient(), interval: .milliseconds(10))
+        XCTAssertEqual(StubURLProtocol.paths().count, 3)
+        XCTAssertEqual(store.recap?.status, "ready")
+        XCTAssertFalse(store.needsPolling)
+    }
+
+    func testPollingStopsWhenTheRebuildFails() async {
+        let failed = recapJSON(status: "failed", raceResult: "\"manual\"",
+                               stats: Self.staleStatsJSON, narrative: "null")
+        StubURLProtocol.handler = { _ in .status(200, body: failed) }
+
+        let store = keep(GoalRecapStore(cycleId: "cyc_1"))
+        await store.pollWhilePending(apiClient: makeClient(), interval: .milliseconds(10))
+        XCTAssertEqual(StubURLProtocol.paths().count, 1)
+        XCTAssertFalse(store.needsPolling)
+    }
+
+    func testPollingStopsWhenCancelled() async throws {
+        let building = recapJSON(status: "pending", raceResult: "\"manual\"",
+                                 stats: Self.staleStatsJSON, narrative: "null")
+        StubURLProtocol.handler = { _ in .status(200, body: building) }
+        let client = makeClient()
+        let store = keep(GoalRecapStore(cycleId: "cyc_1"))
+
+        let polling = Task { await store.pollWhilePending(apiClient: client, interval: .milliseconds(10)) }
+        try await waitUntil { StubURLProtocol.paths().count >= 2 }
+        polling.cancel()
+        await polling.value
+
+        let requests = StubURLProtocol.paths().count
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(StubURLProtocol.paths().count, requests)
+        XCTAssertTrue(store.needsPolling)
+    }
+
+    func testErrorMessages() {
+        XCTAssertEqual(GoalRecapStore.errorMessage(status: 400, fallback: "Bad"),
+                       "That result wasn't accepted. Check it and try again.")
+        XCTAssertEqual(GoalRecapStore.errorMessage(status: 404, fallback: "Missing"), "We couldn't find this plan.")
+        XCTAssertEqual(GoalRecapStore.errorMessage(status: 409, fallback: "Taken"),
+                       "Your race result is already recorded.")
+        XCTAssertEqual(GoalRecapStore.errorMessage(status: 422, fallback: "Bad run"),
+                       "We couldn't find that run. Pick another one.")
+        XCTAssertEqual(GoalRecapStore.errorMessage(status: 500, fallback: "Server error"), "Server error")
+    }
+
+    func testMarkSeenAndBlankCycle() async {
+        StubURLProtocol.handler = { _ in .status(204, body: "") }
+        let client = makeClient()
+
+        await keep(GoalRecapStore(cycleId: "cyc_1")).markSeen(apiClient: client)
+        XCTAssertEqual(StubURLProtocol.paths(), ["/cycles/cyc_1/recap/seen"])
+
+        StubURLProtocol.reset()
+        let blank = keep(GoalRecapStore(cycleId: " "))
+        await blank.load(apiClient: client)
+        await blank.markSeen(apiClient: client)
+        guard case .empty = blank.state else { return XCTFail("expected the empty state") }
+        XCTAssertEqual(StubURLProtocol.paths(), [])
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        var tries = 0
+        while !condition(), tries < 200 {
+            try await Task.sleep(for: .milliseconds(10))
+            tries += 1
+        }
+        XCTAssertTrue(condition(), "timed out waiting")
+    }
+
     // MARK: - Push
 
     func testRecapPushQueuesTheCycle() {
@@ -304,5 +484,18 @@ final class GoalRecapTests: XCTestCase {
         let unknown = keep(NotificationStore())
         unknown.receive(deepLink: "something_new", payload: nil)
         XCTAssertNil(unknown.pendingDeepLink)
+    }
+}
+
+/// Counts requests across the URL loading threads.
+private final class RequestCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    func next() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        count += 1
+        return count
     }
 }

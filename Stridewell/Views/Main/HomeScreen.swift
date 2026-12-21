@@ -239,6 +239,7 @@ struct HomeScreen: View {
     }
 
     private func openRecap(_ cycleId: String) {
+        guard !cycleId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         recapCycleId = cycleId
         showRecap = true
     }

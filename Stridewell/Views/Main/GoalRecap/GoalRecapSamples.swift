@@ -24,8 +24,15 @@ extension GoalRecap {
         narrative: nil
     )
 
-    /// Result just recorded; the coach is writing the review.
-    static let sampleWriting = GoalRecap.sample(status: "pending", raceResult: "manual", narrative: nil)
+    /// Result just recorded; the coach is writing the review. The stats still
+    /// hold the values from before the result was in.
+    static let sampleWriting = GoalRecap.sample(
+        status: "pending",
+        raceResult: "manual",
+        statsRaceResult: "pending",
+        finishTime: nil,
+        narrative: nil
+    )
 
     /// Ready, but the review could not be written.
     static let sampleNoNarrative = GoalRecap.sample(narrative: nil)
@@ -64,6 +71,7 @@ extension GoalRecap {
     static func sample(
         status: String = "ready",
         raceResult: String = "detected",
+        statsRaceResult: String? = nil,
         didNotRaceReason: String? = nil,
         headline: String = "You crushed it.",
         message: String = "You finished in 1:36:12, 3:48 under your goal.",
@@ -83,12 +91,27 @@ extension GoalRecap {
             did_not_race_reason: didNotRaceReason,
             headline: headline,
             message: message,
-            stats: hasStats ? .sample(raceResult: raceResult, finishTime: finishTime) : nil,
+            stats: hasStats ? .sample(raceResult: statsRaceResult ?? raceResult, finishTime: finishTime) : nil,
             narrative: narrative,
             seen_at: nil,
             dismissed_at: nil
         )
     }
+}
+
+extension RaceResultResponse {
+
+    /// The sample race's finish time, just entered.
+    static let sample = RaceResultResponse(
+        cycle_id: "cyc_1",
+        race_result: "manual",
+        did_not_race_reason: nil,
+        finish_time_s: 5772,
+        goal_met: true,
+        recap_status: "pending",
+        headline: "You crushed it.",
+        message: "You finished in 1:36:12, 3:48 under your goal."
+    )
 }
 
 extension RecapStats {

@@ -45,6 +45,7 @@ struct GoalRecapScreen: View {
                 ScrollView {
                     GoalRecapContent(
                         recap: recap,
+                        recordedResult: store.recordedResult,
                         isSubmitting: store.isSubmitting,
                         onLinkRun: { showLinkRun = true },
                         onEnterFinishTime: { showFinishTime = true },
@@ -59,7 +60,7 @@ struct GoalRecapScreen: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .task(id: retryTrigger) { await store.load(apiClient: apiClient) }
-        .task { _ = await apiClient.markRecapSeen(cycleId: cycleId) }
+        .task { await store.markSeen(apiClient: apiClient) }
         .task(id: store.needsPolling) {
             guard store.needsPolling else { return }
             await store.pollWhilePending(apiClient: apiClient)
@@ -113,6 +114,7 @@ struct GoalRecapScreen: View {
 struct GoalRecapContent: View {
 
     let recap: GoalRecap
+    var recordedResult: RaceResultResponse? = nil
     var isSubmitting = false
     var onLinkRun: () -> Void = {}
     var onEnterFinishTime: () -> Void = {}
@@ -123,7 +125,7 @@ struct GoalRecapContent: View {
     @Environment(\.settingsStore) private var settingsStore
 
     private var presentation: GoalRecapPresentation {
-        GoalRecapPresentation(recap: recap, unit: settingsStore.unitSystem)
+        GoalRecapPresentation(recap: recap, unit: settingsStore.unitSystem, recordedResult: recordedResult)
     }
 
     var body: some View {
@@ -197,10 +199,11 @@ struct GoalRecapContent: View {
 private struct RecapPreview: View {
     let recap: GoalRecap
     var unit: UnitSystem = .imperial
+    var recordedResult: RaceResultResponse? = nil
 
     var body: some View {
         ScrollView {
-            GoalRecapContent(recap: recap)
+            GoalRecapContent(recap: recap, recordedResult: recordedResult)
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .environment(\.settingsStore, .preview(unit))
@@ -221,6 +224,10 @@ private struct RecapPreview: View {
 
 #Preview("Writing review") {
     RecapPreview(recap: .sampleWriting)
+}
+
+#Preview("Result just saved") {
+    RecapPreview(recap: .sampleWriting, recordedResult: .sample)
 }
 
 #Preview("Review not written") {
