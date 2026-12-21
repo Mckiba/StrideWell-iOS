@@ -8,11 +8,24 @@ import Foundation
 enum DecisionTrigger: String, Codable {
     case new_activity
     case missed_workout
+    case modified_workout
     case reflection_submitted
     case user_requested_recalc
     case fatigue_flag
     case injury_flag
+    case fitness_profile_updated
     case onboarding
+    case block_review_drift
+    case block_review_replan
+    case cycle_completed
+    case maintenance_extended
+    /// A trigger this build doesn't know. Keeps the rest of the decision readable.
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = DecisionTrigger(rawValue: raw) ?? .unknown
+    }
 }
 
 struct SignalsUsed: Codable {
