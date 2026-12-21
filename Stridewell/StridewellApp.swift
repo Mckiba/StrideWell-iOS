@@ -11,22 +11,42 @@ import MapboxMaps
 // MARK: - Environment Keys
 
 extension EnvironmentValues {
-    @Entry var authStore: AuthStore = __countDefault(AuthStore())
-    @Entry var apiClient: APIClient = __countDefault(APIClient(tokenProvider: { nil }, onUnauthorized: {}))
-    @Entry var onboardingStore: OnboardingStore = __countDefault(OnboardingStore())
-    @Entry var onboardingCoordinator: OnboardingCoordinator = __countDefault(OnboardingCoordinator())
-    @Entry var planStore: PlanStore = __countDefault(PlanStore())
-    @Entry var chatStore: ChatStore = __countDefault(ChatStore())
-    @Entry var settingsStore: SettingsStore = __countDefault(SettingsStore())
-    @Entry var notificationStore: NotificationStore = __countDefault(NotificationStore())
-    @Entry var locationStore: LocationStore = __countDefault(LocationStore())
+    @Entry var authStore: AuthStore = EnvironmentDefaults.authStore
+    @Entry var apiClient: APIClient = EnvironmentDefaults.apiClient
+    @Entry var onboardingStore: OnboardingStore = EnvironmentDefaults.onboardingStore
+    @Entry var onboardingCoordinator: OnboardingCoordinator = EnvironmentDefaults.onboardingCoordinator
+    @Entry var planStore: PlanStore = EnvironmentDefaults.planStore
+    @Entry var chatStore: ChatStore = EnvironmentDefaults.chatStore
+    @Entry var settingsStore: SettingsStore = EnvironmentDefaults.settingsStore
+    @Entry var notificationStore: NotificationStore = EnvironmentDefaults.notificationStore
+    @Entry var locationStore: LocationStore = EnvironmentDefaults.locationStore
     @Entry var heatmapViewModel: HeatmapViewModel? = nil
-    @Entry var weatherStore: WeatherStore = __countDefault(WeatherStore())
-    @Entry var activitiesStore: ActivitiesStore = __countDefault(ActivitiesStore())
-    @Entry var activitySummaryStore: ActivitySummaryStore = __countDefault(ActivitySummaryStore())
-    @Entry var activityStore: ActivityStore = __countDefault(ActivityStore())
-    @Entry var connectivityStore: ConnectivityStore = __countDefault(ConnectivityStore())
-    @Entry var homeCardsStore: HomeCardsStore = __countDefault(HomeCardsStore())
+    @Entry var weatherStore: WeatherStore = EnvironmentDefaults.weatherStore
+    @Entry var activitiesStore: ActivitiesStore = EnvironmentDefaults.activitiesStore
+    @Entry var activitySummaryStore: ActivitySummaryStore = EnvironmentDefaults.activitySummaryStore
+    @Entry var activityStore: ActivityStore = EnvironmentDefaults.activityStore
+    @Entry var connectivityStore: ConnectivityStore = EnvironmentDefaults.connectivityStore
+    @Entry var homeCardsStore: HomeCardsStore = EnvironmentDefaults.homeCardsStore
+}
+
+/// Built once. SwiftUI reads a key's default each time `.environment(_:_:)` sets that key,
+/// so a default written as `Store()` would build and discard a store on every update.
+private enum EnvironmentDefaults {
+    static let authStore = AuthStore()
+    static let apiClient = APIClient(tokenProvider: { nil }, onUnauthorized: {})
+    static let onboardingStore = OnboardingStore()
+    static let onboardingCoordinator = OnboardingCoordinator()
+    static let planStore = PlanStore()
+    static let chatStore = ChatStore()
+    static let settingsStore = SettingsStore()
+    static let notificationStore = NotificationStore()
+    static let locationStore = LocationStore()
+    static let weatherStore = WeatherStore()
+    static let activitiesStore = ActivitiesStore()
+    static let activitySummaryStore = ActivitySummaryStore()
+    static let activityStore = ActivityStore()
+    static let connectivityStore = ConnectivityStore()
+    static let homeCardsStore = HomeCardsStore()
 }
 
 // MARK: - Password Reset State
@@ -250,5 +270,3 @@ struct StridewellApp: App {
         return sub
     }
 }
-
-func __countDefault<T>(_ v: T) -> T { FileHandle.standardError.write(Data("DEFAULT \(T.self)\n".utf8)); return v }
