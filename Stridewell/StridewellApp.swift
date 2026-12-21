@@ -11,22 +11,42 @@ import MapboxMaps
 // MARK: - Environment Keys
 
 extension EnvironmentValues {
-    @Entry var authStore: AuthStore = AuthStore()
-    @Entry var apiClient: APIClient = APIClient(tokenProvider: { nil }, onUnauthorized: {})
-    @Entry var onboardingStore: OnboardingStore = OnboardingStore()
-    @Entry var onboardingCoordinator: OnboardingCoordinator = OnboardingCoordinator()
-    @Entry var planStore: PlanStore = PlanStore()
-    @Entry var chatStore: ChatStore = ChatStore()
-    @Entry var settingsStore: SettingsStore = SettingsStore()
-    @Entry var notificationStore: NotificationStore = NotificationStore()
-    @Entry var locationStore: LocationStore = LocationStore()
+    @Entry var authStore: AuthStore = EnvironmentDefaults.authStore
+    @Entry var apiClient: APIClient = EnvironmentDefaults.apiClient
+    @Entry var onboardingStore: OnboardingStore = EnvironmentDefaults.onboardingStore
+    @Entry var onboardingCoordinator: OnboardingCoordinator = EnvironmentDefaults.onboardingCoordinator
+    @Entry var planStore: PlanStore = EnvironmentDefaults.planStore
+    @Entry var chatStore: ChatStore = EnvironmentDefaults.chatStore
+    @Entry var settingsStore: SettingsStore = EnvironmentDefaults.settingsStore
+    @Entry var notificationStore: NotificationStore = EnvironmentDefaults.notificationStore
+    @Entry var locationStore: LocationStore = EnvironmentDefaults.locationStore
     @Entry var heatmapViewModel: HeatmapViewModel? = nil
-    @Entry var weatherStore: WeatherStore = WeatherStore()
-    @Entry var activitiesStore: ActivitiesStore = ActivitiesStore()
-    @Entry var activitySummaryStore: ActivitySummaryStore = ActivitySummaryStore()
-    @Entry var activityStore: ActivityStore = ActivityStore()
-    @Entry var connectivityStore: ConnectivityStore = ConnectivityStore()
-    @Entry var homeCardsStore: HomeCardsStore = HomeCardsStore()
+    @Entry var weatherStore: WeatherStore = EnvironmentDefaults.weatherStore
+    @Entry var activitiesStore: ActivitiesStore = EnvironmentDefaults.activitiesStore
+    @Entry var activitySummaryStore: ActivitySummaryStore = EnvironmentDefaults.activitySummaryStore
+    @Entry var activityStore: ActivityStore = EnvironmentDefaults.activityStore
+    @Entry var connectivityStore: ConnectivityStore = EnvironmentDefaults.connectivityStore
+    @Entry var homeCardsStore: HomeCardsStore = EnvironmentDefaults.homeCardsStore
+}
+
+/// Built once. SwiftUI reads a key's default each time `.environment(_:_:)` sets that key,
+/// so a default written as `Store()` would build and discard a store on every update.
+private enum EnvironmentDefaults {
+    static let authStore = AuthStore()
+    static let apiClient = APIClient(tokenProvider: { nil }, onUnauthorized: {})
+    static let onboardingStore = OnboardingStore()
+    static let onboardingCoordinator = OnboardingCoordinator()
+    static let planStore = PlanStore()
+    static let chatStore = ChatStore()
+    static let settingsStore = SettingsStore()
+    static let notificationStore = NotificationStore()
+    static let locationStore = LocationStore()
+    static let weatherStore = WeatherStore()
+    static let activitiesStore = ActivitiesStore()
+    static let activitySummaryStore = ActivitySummaryStore()
+    static let activityStore = ActivityStore()
+    static let connectivityStore = ConnectivityStore()
+    static let homeCardsStore = HomeCardsStore()
 }
 
 // MARK: - Password Reset State
@@ -39,9 +59,34 @@ struct PendingReset: Identifiable {
     let userId: String
 }
 
-// MARK: - App
+// MARK: - Entry Point
 
 @main
+enum AppEntry {
+    static func main() {
+        #if DEBUG
+        // Unit tests run inside the app process. Skip the real UI there: on iOS 26.2,
+        // releasing a main-actor store while XCTest waits on an async test aborts.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            UnitTestHostApp.main()
+            return
+        }
+        #endif
+        StridewellApp.main()
+    }
+}
+
+#if DEBUG
+/// Empty host for unit tests. Creates no stores and makes no network calls.
+private struct UnitTestHostApp: App {
+    var body: some Scene {
+        WindowGroup { EmptyView() }
+    }
+}
+#endif
+
+// MARK: - App
+
 struct StridewellApp: App {
 
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
