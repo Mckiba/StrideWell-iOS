@@ -11,22 +11,22 @@ import MapboxMaps
 // MARK: - Environment Keys
 
 extension EnvironmentValues {
-    @Entry var authStore: AuthStore = AuthStore()
-    @Entry var apiClient: APIClient = APIClient(tokenProvider: { nil }, onUnauthorized: {})
-    @Entry var onboardingStore: OnboardingStore = OnboardingStore()
-    @Entry var onboardingCoordinator: OnboardingCoordinator = OnboardingCoordinator()
-    @Entry var planStore: PlanStore = PlanStore()
-    @Entry var chatStore: ChatStore = ChatStore()
-    @Entry var settingsStore: SettingsStore = SettingsStore()
-    @Entry var notificationStore: NotificationStore = NotificationStore()
-    @Entry var locationStore: LocationStore = LocationStore()
+    @Entry var authStore: AuthStore = __countDefault(AuthStore())
+    @Entry var apiClient: APIClient = __countDefault(APIClient(tokenProvider: { nil }, onUnauthorized: {}))
+    @Entry var onboardingStore: OnboardingStore = __countDefault(OnboardingStore())
+    @Entry var onboardingCoordinator: OnboardingCoordinator = __countDefault(OnboardingCoordinator())
+    @Entry var planStore: PlanStore = __countDefault(PlanStore())
+    @Entry var chatStore: ChatStore = __countDefault(ChatStore())
+    @Entry var settingsStore: SettingsStore = __countDefault(SettingsStore())
+    @Entry var notificationStore: NotificationStore = __countDefault(NotificationStore())
+    @Entry var locationStore: LocationStore = __countDefault(LocationStore())
     @Entry var heatmapViewModel: HeatmapViewModel? = nil
-    @Entry var weatherStore: WeatherStore = WeatherStore()
-    @Entry var activitiesStore: ActivitiesStore = ActivitiesStore()
-    @Entry var activitySummaryStore: ActivitySummaryStore = ActivitySummaryStore()
-    @Entry var activityStore: ActivityStore = ActivityStore()
-    @Entry var connectivityStore: ConnectivityStore = ConnectivityStore()
-    @Entry var homeCardsStore: HomeCardsStore = HomeCardsStore()
+    @Entry var weatherStore: WeatherStore = __countDefault(WeatherStore())
+    @Entry var activitiesStore: ActivitiesStore = __countDefault(ActivitiesStore())
+    @Entry var activitySummaryStore: ActivitySummaryStore = __countDefault(ActivitySummaryStore())
+    @Entry var activityStore: ActivityStore = __countDefault(ActivityStore())
+    @Entry var connectivityStore: ConnectivityStore = __countDefault(ConnectivityStore())
+    @Entry var homeCardsStore: HomeCardsStore = __countDefault(HomeCardsStore())
 }
 
 // MARK: - Password Reset State
@@ -39,9 +39,34 @@ struct PendingReset: Identifiable {
     let userId: String
 }
 
-// MARK: - App
+// MARK: - Entry Point
 
 @main
+enum AppEntry {
+    static func main() {
+        #if DEBUG
+        // Unit tests run inside the app process. Skip the real UI there: on iOS 26.2,
+        // releasing a main-actor store while XCTest waits on an async test aborts.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            UnitTestHostApp.main()
+            return
+        }
+        #endif
+        StridewellApp.main()
+    }
+}
+
+#if DEBUG
+/// Empty host for unit tests. Creates no stores and makes no network calls.
+private struct UnitTestHostApp: App {
+    var body: some Scene {
+        WindowGroup { EmptyView() }
+    }
+}
+#endif
+
+// MARK: - App
+
 struct StridewellApp: App {
 
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
@@ -225,3 +250,5 @@ struct StridewellApp: App {
         return sub
     }
 }
+
+func __countDefault<T>(_ v: T) -> T { FileHandle.standardError.write(Data("DEFAULT \(T.self)\n".utf8)); return v }
