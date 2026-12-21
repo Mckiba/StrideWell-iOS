@@ -193,6 +193,19 @@ enum DateUtils {
         }
     }
 
+    /// "March 7, 2026" for a YYYY-MM-DD date.
+    static func longDate(_ dateString: String) -> String {
+        guard let date = parse(dateString) else { return dateString }
+        return longDateFormatter.string(from: date)
+    }
+
+    private static let longDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .long
+        f.timeStyle = .none
+        return f
+    }()
+
     // MARK: - Parse / Format (YYYY-MM-DD)
 
     /// Parse a YYYY-MM-DD string into a Date.

@@ -32,15 +32,20 @@ final class GoalSummaryTests: XCTestCase {
         return try JSONDecoder().decode(GoalSummary.self, from: Data(json.utf8))
     }
 
-    private func completed(raceResult: String, finishTime: String) -> String {
+    private func completed(
+        raceResult: String,
+        finishTime: String,
+        recapStatus: String = "null",
+        dismissed: Bool = false
+    ) -> String {
         """
         , "cycle_id": "cyc_1", "cycle_kind": "recovery", "cycle_status": "completed",
         "cycle_goal_type": "race", "goal_label": "Lake Sammamish Half", "goal_time_s": 6000,
         "end_date": "2026-03-07", "days_until_end": 0, "is_final_week": false,
         "completion": {
-          "cycle_id": "cyc_1", "completed_at": "2026-03-07 18:00:00+00", "recap_status": null,
+          "cycle_id": "cyc_1", "completed_at": "2026-03-07 18:00:00+00", "recap_status": \(recapStatus),
           "race_result": \(raceResult), "finish_time_s": \(finishTime), "goal_met": null,
-          "headline": "Headline", "message": "Message", "distance_m": 458985.2, "dismissed": false
+          "headline": "Headline", "message": "Message", "distance_m": 458985.2, "dismissed": \(dismissed)
         }
         """
     }
@@ -78,6 +83,24 @@ final class GoalSummaryTests: XCTestCase {
             try decode(cycleFields: completed(raceResult: "\"did_not_race\"", finishTime: "null")).phase,
             .completed
         )
+    }
+
+    func testGoalCardOpensTheRecapOnceOneExists() throws {
+        let dismissed = try decode(cycleFields: completed(
+            raceResult: "\"detected\"", finishTime: "5772", recapStatus: "\"ready\"", dismissed: true
+        ))
+        XCTAssertNil(dismissed.widgetCompletion)
+        XCTAssertEqual(dismissed.recapCompletion?.cycle_id, "cyc_1")
+
+        let building = try decode(cycleFields: completed(
+            raceResult: "\"pending\"", finishTime: "null", recapStatus: "\"pending\""
+        ))
+        XCTAssertEqual(building.recapCompletion?.cycle_id, "cyc_1")
+
+        let noRecap = try decode(cycleFields: completed(raceResult: "\"detected\"", finishTime: "5772"))
+        XCTAssertNil(noRecap.recapCompletion)
+
+        XCTAssertNil(try decode(cycleFields: finalWeek(days: 3)).recapCompletion)
     }
 
     func testFinalWeek() throws {

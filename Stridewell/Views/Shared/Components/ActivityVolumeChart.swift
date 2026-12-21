@@ -5,7 +5,8 @@
 //  Distance per bucket for the selected Activities period: days for a week or
 //  month, months for a year, years for all time. Tapping a bar shows a callout
 //  above the chart: the run's card for a single-run bucket, otherwise the
-//  bucket's distance and run count.
+//  bucket's distance and run count. A configuration adapts it for summaries
+//  elsewhere, such as the goal recap's weekly mileage.
 //
 
 import SwiftUI
@@ -17,6 +18,23 @@ struct ActivityVolumeChart: View {
     let buckets: [RunSummaryBucket]
     let loadRun: (RunSummaryBucket) async -> Run?
     let onOpenRun: (Run) -> Void
+    var configuration = Configuration()
+
+    /// Overrides for charts outside the Activities overview. The defaults keep
+    /// the overview's look and behaviour.
+    struct Configuration {
+        /// Axis label for a bucket key. Nil uses the range's date labels.
+        var axisLabel: ((String) -> String)? = nil
+        /// Keys whose axis label is bold.
+        var emphasizedKeys: Set<String> = []
+        /// Keys drawn in the lighter bar colour.
+        var mutedKeys: Set<String> = []
+        /// Writes the largest bucket's value above its bar.
+        var labelsPeak = false
+        var showsGrid = true
+        /// Tapping a bar shows its callout.
+        var isInteractive = true
+    }
 
     @Environment(\.settingsStore) private var settingsStore
 
@@ -32,6 +50,10 @@ struct ActivityVolumeChart: View {
     /// Largest bucket in display units, floored at 1 so an empty period still draws a grid.
     private var peak: Double {
         max(buckets.map { FormatUtils.distanceValue($0.distance_m, unit: unit) }.max() ?? 0, 1)
+    }
+
+    private var peakKey: String? {
+        buckets.max { $0.distance_m < $1.distance_m }.flatMap { $0.distance_m > 0 ? $0.key : nil }
     }
 
     var body: some View {
@@ -66,39 +88,54 @@ struct ActivityVolumeChart: View {
                 y: .value("Distance", FormatUtils.distanceValue(bucket.distance_m, unit: unit))
             )
             .cornerRadius(2)
-            .foregroundStyle(AppColor.accent.opacity(selectedKey == nil || selectedKey == bucket.key ? 1 : 0.35))
+            .foregroundStyle(barColor(for: bucket))
+            .annotation(position: .top, spacing: Spacing.xs) {
+                if configuration.labelsPeak, bucket.key == peakKey {
+                    Text(String(format: "%.1f", FormatUtils.distanceValue(bucket.distance_m, unit: unit)))
+                        .font(.sofiaSans(size: 12, weight: .bold))
+                        .foregroundStyle(AppColor.textPrimary)
+                }
+            }
         }
         .chartYScale(domain: 0...(peak * 1.15))
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 6)) { _ in
                 AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5))
-                    .foregroundStyle(AppColor.chartGrid)
+                    .foregroundStyle(configuration.showsGrid ? AppColor.chartGrid : .clear)
             }
         }
         .chartXAxis {
             AxisMarks(values: labeledKeys) { value in
                 AxisValueLabel {
                     if let key = value.as(String.self) {
-                        Text(DateUtils.bucketAxisLabel(for: range, key: key))
-                            .font(.activityStatLabel)
-                            .foregroundStyle(AppColor.textSecondary)
+                        let emphasized = configuration.emphasizedKeys.contains(key)
+                        Text(configuration.axisLabel?(key) ?? DateUtils.bucketAxisLabel(for: range, key: key))
+                            .font(emphasized ? .sofiaSans(size: 12, weight: .bold) : .activityStatLabel)
+                            .foregroundStyle(emphasized ? AppColor.textPrimary : AppColor.textSecondary)
                     }
                 }
             }
         }
         .chartPlotStyle { plot in
-            plot.border(AppColor.chartGrid, width: 0.5)
+            plot.border(configuration.showsGrid ? AppColor.chartGrid : .clear, width: 0.5)
         }
         .chartOverlay { proxy in
-            GeometryReader { geometry in
-                Rectangle()
-                    .fill(.clear)
-                    .contentShape(Rectangle())
-                    .onTapGesture { location in
-                        select(at: location, proxy: proxy, geometry: geometry)
-                    }
+            if configuration.isInteractive {
+                GeometryReader { geometry in
+                    Rectangle()
+                        .fill(.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            select(at: location, proxy: proxy, geometry: geometry)
+                        }
+                }
             }
         }
+    }
+
+    private func barColor(for bucket: RunSummaryBucket) -> Color {
+        let base = configuration.mutedKeys.contains(bucket.key) ? AppColor.accent.opacity(0.4) : AppColor.accent
+        return selectedKey == nil || selectedKey == bucket.key ? base : base.opacity(0.35)
     }
 
     /// Keys that get an x-axis label; a month labels every 7th day to avoid crowding.

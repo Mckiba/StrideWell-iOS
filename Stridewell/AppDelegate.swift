@@ -80,7 +80,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         // This covers the case where the push arrived while the app was backgrounded and the user tapped it.
         NotificationCenter.default.post(name: .foregroundPushReceived, object: userInfo)
         if let deepLink = userInfo["deep_link"] as? String {
-            NotificationCenter.default.post(name: .deepLinkReceived, object: deepLink)
+            NotificationCenter.default.post(name: .deepLinkReceived, object: deepLink, userInfo: userInfo)
         }
         completionHandler()
     }

@@ -208,6 +208,14 @@ struct StridewellApp: App {
                     if deepLink == "plan_change", let pvId = userInfo["plan_version_id"] as? String {
                         planStore.setCurrentPlanVersionId(pvId)
                     }
+                    if deepLink == NotificationStore.DeepLink.goalRecap.rawValue {
+                        // The recap is ready, so the home widget's copy may have changed.
+                        Task {
+                            if case .success(let summary) = await apiClient.goalSummary() {
+                                planStore.setGoalSummary(summary)
+                            }
+                        }
+                    }
                 }
                 .onOpenURL { url in
                     handleDeepLink(url)

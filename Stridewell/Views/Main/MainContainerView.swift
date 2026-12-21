@@ -88,9 +88,8 @@ struct MainContainerView: View {
                     await notificationStore.requestPermission()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .deepLinkReceived)) { notification in
-                    guard let raw = notification.object as? String,
-                          let deepLink = NotificationStore.DeepLink(rawValue: raw) else { return }
-                    notificationStore.pendingDeepLink = deepLink
+                    guard let raw = notification.object as? String else { return }
+                    notificationStore.receive(deepLink: raw, payload: notification.userInfo)
                 }
                 .onChange(of: notificationStore.pendingDeepLink) { _, deepLink in
                     guard let deepLink else { return }
@@ -108,6 +107,9 @@ struct MainContainerView: View {
                     case .reflection:
                         selectedTab = .home
                         NotificationCenter.default.post(name: .openReflection, object: nil)
+                    case .goalRecap:
+                        // HomeScreen opens the recap from notificationStore.pendingRecapCycleId.
+                        selectedTab = .home
                     }
                     notificationStore.clearDeepLink()
                 }
