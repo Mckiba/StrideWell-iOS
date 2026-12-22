@@ -2,7 +2,7 @@
 //  CardStat.swift
 //  Stridewell
 //
-//  Shared stat subview used by ActivityCard and WorkoutCard.
+//  Shared stat subviews used by ActivityCard and WorkoutCard.
 //
 
 import SwiftUI
@@ -30,6 +30,23 @@ struct CardStat: View {
     }
 }
 
+/// Stats across the width of a card. The gaps give way before the text does.
+struct CardStatRow: View {
+    let stats: [(label: String, value: String)]
+    var color: Color? = nil
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(stats.indices, id: \.self) { index in
+                if index > 0 { Spacer(minLength: Spacing.sm) }
+                CardStat(label: stats[index].label, value: stats[index].value, color: color)
+            }
+        }
+        .minimumScaleFactor(0.7)
+        // Without this the text also shrinks when the card is short on height.
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
 
 struct ActivityStat: View {
     let label: String
@@ -47,4 +64,17 @@ struct ActivityStat: View {
                 .lineLimit(1)
         }
     }
+}
+
+#Preview("Stat row") {
+    VStack(alignment: .leading, spacing: Spacing.lg) {
+        ForEach([210.0, 266.0, 340.0], id: \.self) { width in
+            CardStatRow(stats: [("DISTANCE", "20.9 km"), ("TIME", "2:03:04"), ("TARGET PACE", "6:30 /km")])
+                .frame(width: width)
+        }
+        CardStatRow(stats: [("DISTANCE", "20.9 km"), ("TIME", "2:03:04"), ("TARGET PACE", "6:30 /km")])
+            .frame(width: 340)
+            .dynamicTypeSize(.accessibility2)
+    }
+    .padding()
 }

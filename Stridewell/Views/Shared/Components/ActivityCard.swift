@@ -48,15 +48,11 @@ struct ActivityCard: View {
 
     private var statsRow: some View {
         let unit = settingsStore.unitSystem
-        return HStack(spacing: Spacing.lg) {
-            CardStat(label: "DISTANCE", value: FormatUtils.distance(run.distance_m, unit: unit))
-            Spacer()
-
-            CardStat(label: "TIME",     value: FormatUtils.duration(run.duration_s))
-            Spacer()
-
-            CardStat(label: "AVG PACE", value: run.avg_pace_s_per_km.map { FormatUtils.pace($0, unit: unit) } ?? "—")
-        }
+        return CardStatRow(stats: [
+            ("DISTANCE", FormatUtils.distance(run.distance_m, unit: unit)),
+            ("TIME", FormatUtils.duration(run.duration_s)),
+            ("AVG PACE", run.avg_pace_s_per_km.map { FormatUtils.pace($0, unit: unit) } ?? "—"),
+        ])
     }
 }
 
