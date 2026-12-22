@@ -134,10 +134,10 @@ extension Font {
     }
 
     // MARK: - Activity Card Typography
-    static let activityTimestamp: Font = .sofiaSans(size: 12, weight: .regular)   // date + time stamp
-    static let activityName:      Font = .sofiaSans(size: 14, weight: .bold)   // run name
-    static let activityStatLabel: Font = .sofiaSans(size: 12)                  // "DISTANCE" / "TIME" / "AVG PACE"
-    static let activityStatValue: Font = .sofiaSans(size: 12, weight: .bold)   // "4.8 km" / "26:08" / "5:30 /km"
+    static let activityTimestamp: Font = .sofiaSans(size: 14, weight: .regular)   // date + time stamp
+    static let activityName:      Font = .sofiaSans(size: 16, weight: .bold)   // run name
+    static let activityStatLabel: Font = .sofiaSans(size: 14)                  // "DISTANCE" / "TIME" / "AVG PACE"
+    static let activityStatValue: Font = .sofiaSans(size: 14, weight: .bold)   // "4.8 km" / "26:08" / "5:30 /km"
     static let largeStatValue:  Font = .sofiaSans(size: 20, weight: .bold)
 
     // MARK: - Activities Overview Typography
