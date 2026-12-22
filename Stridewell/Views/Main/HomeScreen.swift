@@ -22,6 +22,7 @@ struct HomeScreen: View {
     @Environment(\.locationStore) private var locationStore
     @Environment(\.homeCardsStore) private var homeCardsStore
     @Environment(\.notificationStore) private var notificationStore
+    @Environment(\.nextPlanStore) private var nextPlanStore
 
     @State private var screenState: LoadableState<Void> = .loading
     @State private var retryTrigger = false
@@ -109,6 +110,10 @@ struct HomeScreen: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .openReflection)) { _ in
             showReflection = true
+        }
+        .onChange(of: nextPlanStore.confirmedPlanVersionId) { _, planVersionId in
+            // The recap's goal is behind the athlete once the next plan starts.
+            if planVersionId != nil { showRecap = false }
         }
     }
 

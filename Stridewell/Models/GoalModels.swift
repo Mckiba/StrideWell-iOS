@@ -87,6 +87,16 @@ struct GoalSummary: Codable {
         return completion
     }
 
+    /// True while the athlete is on the recovery cycle after a completed goal,
+    /// choosing what comes next.
+    var isRecovering: Bool { cycle_kind == "recovery" }
+
+    /// True while the recovery cycle that follows the completed goal `cycleId`
+    /// is the athlete's current one.
+    func isRecovering(after cycleId: String) -> Bool {
+        isRecovering && completion?.cycle_id == cycleId
+    }
+
     /// Where the goal is in its lifecycle. Completion wins over the countdown.
     var phase: GoalPhase {
         if let completion {

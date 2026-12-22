@@ -8,6 +8,9 @@ import SwiftUI
 struct PlanBuildingContent: View {
 
     let errorMessage: String?
+    var title = "Building your plan"
+    var message = "Your coach is putting together a training plan built around your goals. This usually takes a few seconds."
+    var retryTitle = "Try again"
     var onRetry: () -> Void = {}
 
     var body: some View {
@@ -20,9 +23,9 @@ struct PlanBuildingContent: View {
                 .symbolEffect(.variableColor.iterative, isActive: errorMessage == nil)
 
             VStack(spacing: 8) {
-                Text("Building your plan")
+                Text(title)
                     .font(.title2.bold())
-                Text("Your coach is putting together a training plan built around your goals. This usually takes a few seconds.")
+                Text(message)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -35,7 +38,7 @@ struct PlanBuildingContent: View {
                         .font(.subheadline)
                         .foregroundStyle(.red)
                         .multilineTextAlignment(.center)
-                    Button("Try again", action: onRetry)
+                    Button(retryTitle, action: onRetry)
                         .buttonStyle(.bordered)
                         .controlSize(.regular)
                 }

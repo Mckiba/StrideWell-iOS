@@ -4,7 +4,8 @@
 //
 //  Goal recap of a completed plan, pushed from the home widget or the
 //  "recap ready" push. Shows the stats as soon as they exist, asks for the race
-//  result when it is pending and polls while the recap is being built.
+//  result when it is pending and polls while the recap is being built. While
+//  the athlete recovers after this goal, it ends with "What's next?".
 //
 
 import SwiftUI
@@ -51,7 +52,8 @@ struct GoalRecapScreen: View {
                         onEnterFinishTime: { showFinishTime = true },
                         onDidNotRace: { showDidNotRace = true },
                         onAskCoach: askCoach,
-                        onRetry: { retryTrigger.toggle() }
+                        onRetry: { retryTrigger.toggle() },
+                        showsWhatsNext: planStore.goalSummary?.isRecovering(after: cycleId) == true
                     )
                 }
                 .refreshable { await store.load(apiClient: apiClient) }
@@ -121,6 +123,9 @@ struct GoalRecapContent: View {
     var onDidNotRace: () -> Void = {}
     var onAskCoach: () -> Void = {}
     var onRetry: () -> Void = {}
+    /// Ends the recap with "What's next?". Only while the athlete is on the
+    /// recovery cycle after this goal.
+    var showsWhatsNext = false
 
     @Environment(\.settingsStore) private var settingsStore
 
@@ -164,6 +169,11 @@ struct GoalRecapContent: View {
             }
 
             AskCoachCard(title: presentation.askCoachTitle, action: onAskCoach)
+
+            if showsWhatsNext {
+                WhatsNextContainer(recap: recap)
+                    .padding(.top, Spacing.md)
+            }
         }
         .padding(.horizontal, Spacing.md + Spacing.xs)
         .padding(.vertical, Spacing.md)
@@ -200,10 +210,11 @@ private struct RecapPreview: View {
     let recap: GoalRecap
     var unit: UnitSystem = .imperial
     var recordedResult: RaceResultResponse? = nil
+    var showsWhatsNext = true
 
     var body: some View {
         ScrollView {
-            GoalRecapContent(recap: recap, recordedResult: recordedResult)
+            GoalRecapContent(recap: recap, recordedResult: recordedResult, showsWhatsNext: showsWhatsNext)
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .environment(\.settingsStore, .preview(unit))
@@ -240,6 +251,10 @@ private struct RecapPreview: View {
 
 #Preview("Building") {
     RecapPreview(recap: .sampleBuilding)
+}
+
+#Preview("After the next plan started") {
+    RecapPreview(recap: .sampleReady, showsWhatsNext: false)
 }
 
 #Preview("Non-race block, metric") {
