@@ -271,6 +271,7 @@ private struct RaceResultError: View {
 
 // MARK: - Previews
 
+#if DEBUG
 private extension Run {
     static func sample(id: String, start: String, miles: Double, minutes: Int, title: String) -> Run {
         Run(id: id, provider: "strava", sport_type: "Run", title: title, start_time: start,
@@ -306,3 +307,4 @@ private extension Run {
             FinishTimeSheet(goalTimeSeconds: 6000) { _ in nil }
         }
 }
+#endif

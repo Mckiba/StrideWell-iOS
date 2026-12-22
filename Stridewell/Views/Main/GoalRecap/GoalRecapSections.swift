@@ -307,6 +307,7 @@ struct AskCoachCard: View {
 
 // MARK: - Previews
 
+#if DEBUG
 private struct SectionPreview<Content: View>: View {
     var unit: UnitSystem = .imperial
     @ViewBuilder var content: () -> Content
@@ -396,3 +397,4 @@ private struct SectionPreview<Content: View>: View {
         AskCoachCard(title: "Want to talk about this block?") {}
     }
 }
+#endif

@@ -220,6 +220,7 @@ struct GoalRecapContent: View {
 
 // MARK: - Previews
 
+#if DEBUG
 private struct RecapPreview: View {
     let recap: GoalRecap
     var unit: UnitSystem = .imperial
@@ -297,3 +298,4 @@ private struct RecapPreview: View {
     RecapPreview(recap: .sampleReady)
         .preferredColorScheme(.dark)
 }
+#endif
