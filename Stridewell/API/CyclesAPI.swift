@@ -28,12 +28,20 @@ extension APIClient {
         await post(path: "\(APIEndpoints.cycles)/\(cycleId)/race-result", body: result)
     }
 
+    // MARK: - Past Plans
+
+    /// Completed goals and goals ended early, newest first.
+    func pastPlans() async -> ApiResult<PastPlansResponse> {
+        await get(path: "\(APIEndpoints.cycles)?status=completed")
+    }
+
     // MARK: - What's Next
 
-    /// Records the athlete's choice after a completed goal. Race and fitness start
-    /// a plan build (202); maintain is only recorded (200). 400 for an invalid body
-    /// or race date, 409 off the recovery cycle or while a build runs, 503 when the
-    /// build could not be queued.
+    /// Records the athlete's next goal. Race and fitness start a plan build (202),
+    /// after a goal ends or during one; maintain is only recorded (200), after a
+    /// goal ends. 400 for an invalid body, an invalid race date or an unchanged
+    /// race, 409 while a build runs or when the current goal doesn't allow the
+    /// choice, 503 when the build could not be queued.
     func requestNextPlan(_ request: NextPlanRequest) async -> ApiResult<NextPlanStartResponse> {
         await post(path: APIEndpoints.cyclesNext, body: request)
     }
@@ -45,9 +53,15 @@ extension APIClient {
 
     /// Starts the ready plan: activates its goal and makes it the current plan.
     /// 400 for another version than the ready one, 404 without a request, 409 when
-    /// the plan is not ready or the athlete is no longer recovering.
+    /// the plan is not ready or the goal it was built from is no longer current.
     func confirmNextPlan(planVersionId: String) async -> ApiResult<NextPlanConfirmResponse> {
         await post(path: APIEndpoints.cyclesNextConfirm, body: ConfirmNextPlanRequest(plan_version_id: planVersionId))
+    }
+
+    /// Ends the active goal without a new one; the plan switches to easy running.
+    /// 404 for an unknown cycle, 409 when it is not the active goal.
+    func endGoal(cycleId: String) async -> ApiResult<EndGoalResponse> {
+        await request("POST", path: "\(APIEndpoints.cycles)/\(cycleId)/end")
     }
 }
 

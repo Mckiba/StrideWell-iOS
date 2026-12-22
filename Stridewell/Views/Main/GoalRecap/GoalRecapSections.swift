@@ -15,20 +15,7 @@ struct RecapHeader: View {
     let presentation: GoalRecapPresentation
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            Text(presentation.kicker)
-                .textCase(.uppercase)
-                .font(.sofiaSans(size: 13, weight: .semibold))
-                .foregroundStyle(AppColor.textSecondary)
-            Text(presentation.title)
-                .font(.sofiaSans(size: 34, weight: .bold))
-                .foregroundStyle(AppColor.textPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(presentation.subtitle)
-                .font(.sofiaSans(size: 16))
-                .foregroundStyle(AppColor.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        ScreenHeader(kicker: presentation.kicker, title: presentation.title, subtitle: presentation.subtitle)
     }
 }
 
@@ -83,21 +70,16 @@ struct RaceResultCard: View {
     private func finished(_ race: GoalRecapPresentation.FinishedRace) -> some View {
         RecapSectionCard(label: "Race result") {
             VStack(alignment: .leading, spacing: Spacing.md) {
-                HStack(alignment: .center, spacing: Spacing.sm) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(race.finishTime)
                         .font(.sofiaSans(size: 48, weight: .bold))
                         .foregroundStyle(AppColor.textPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                    Spacer(minLength: Spacing.sm)
                     if let margin = race.margin {
                         Text(margin)
-                            .font(.sofiaSans(size: 13, weight: .semibold))
-                            .foregroundStyle(AppColor.accent)
-                            .fixedSize()
-                            .padding(.horizontal, Spacing.sm + Spacing.xs)
-                            .padding(.vertical, 6)
-                            .background(AppColor.accent.opacity(0.12), in: Capsule())
+                            .font(.sofiaSans(size: 16, weight: .semibold))
+                            .foregroundStyle(AppColor.textSecondary)
                     }
                 }
                 Divider()
@@ -356,6 +338,8 @@ private struct SectionPreview<Content: View>: View {
         let metric = GoalRecapPresentation(recap: .sampleFitness, unit: .metric)
         PlanInNumbersCard(tiles: imperial.tiles, rows: imperial.detailRows)
         PlanInNumbersCard(tiles: metric.tiles, rows: metric.detailRows)
+        let ended = GoalRecapPresentation(recap: .sampleEndedEarly, unit: .imperial)
+        PlanInNumbersCard(tiles: ended.tiles, rows: ended.detailRows)
     }
 }
 

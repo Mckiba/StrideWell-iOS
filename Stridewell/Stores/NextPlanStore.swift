@@ -2,10 +2,11 @@
 //  NextPlanStore.swift
 //  Stridewell
 //
-//  The "What's next" flow after a completed goal: records the choice, follows
-//  the plan build, reveals the plan and confirms it. One flow at a time, shown
-//  full screen above the tabs, so the recap, the Plan tab and the "next plan
-//  ready" push all open the same one.
+//  The next plan flow, after a goal ends or in place of the active one: records
+//  the choice, follows the plan build, reveals the plan and confirms it. One
+//  flow at a time, shown full screen above the tabs, so the recap, the Plan tab
+//  and the "next plan ready" push all open the same one. Also ends a goal
+//  without a new one.
 //
 
 import Foundation
@@ -53,7 +54,8 @@ final class NextPlanStore {
         case error(String)
     }
 
-    /// Latest known build: drives the resume prompts on the recap and the Plan tab.
+    /// Latest known build: drives the resume prompts on the recap, the Plan tab
+    /// and the goal screen.
     private(set) var status: NextPlanStatus? = nil
 
     var isPresented = false
@@ -79,6 +81,9 @@ final class NextPlanStore {
 
     /// Set once a new plan is confirmed. Home and the Plan tab react to it.
     private(set) var confirmedPlanVersionId: String? = nil
+
+    /// The last goal ended without a new one. The Plan tab reacts to it.
+    private(set) var endedGoalCycleId: String? = nil
 
     /// The last race or fitness choice sent, for "Try again" after a failed build.
     private var lastRequest: NextPlanRequest? = nil
@@ -127,6 +132,14 @@ final class NextPlanStore {
         }
     }
 
+    /// Sends a failed build's request again, also after a relaunch.
+    func retryFailedBuild(apiClient: APIClient, planStore: PlanStore) async {
+        guard let status, let request = NextPlanRequest(status: status) else { return }
+        step = .building
+        isPresented = true
+        await submit(request, apiClient: apiClient, planStore: planStore)
+    }
+
     /// Opens the flow where the open build stands: the building screen while it
     /// runs, the reveal once it is ready. Returns false when there is none.
     @discardableResult
@@ -172,6 +185,33 @@ final class NextPlanStore {
         }
     }
 
+    /// Identifies the build that screens outside the flow should keep checking,
+    /// or nil for none. Nil while the flow is open, which checks the build itself.
+    var watchKey: String? {
+        guard !isPresented, let status, status.isBuilding else { return nil }
+        return status.request_id ?? "building"
+    }
+
+    /// Keeps `status` current while a build runs, without opening the flow. Ends
+    /// when the build is ready or failed, or the task is cancelled. A failed
+    /// check keeps what is known. `interval` is as in `pollUntilSettled`.
+    func watchBuild(apiClient: APIClient, planStore: PlanStore, interval: Duration = .seconds(3)) async {
+        guard watchKey != nil else { return }
+        await Polling.exponentialBackoff(initial: interval, max: interval * 5, step: interval) {
+            let result = await apiClient.nextPlanStatus()
+            guard !Task.isCancelled else { return true }
+            guard case .success(let latest) = result else { return false }
+            if !latest.isOpen && latest.status != "failed" {
+                // Confirmed or replaced from another device. The status goes last:
+                // it changes `watchKey`, which cancels this task.
+                await self.refreshGoalSummary(apiClient: apiClient, planStore: planStore)
+                guard !Task.isCancelled else { return true }
+            }
+            self.status = latest
+            return !latest.isBuilding
+        }
+    }
+
     /// One status check. Returns true when polling should stop.
     private func checkBuild(apiClient: APIClient, planStore: PlanStore) async -> Bool {
         let result = await apiClient.nextPlanStatus()
@@ -186,13 +226,20 @@ final class NextPlanStore {
             case "ready" where latest.plan_version_id != nil:
                 follow(latest)
             case "failed":
-                step = .failed(message: "We couldn't build your plan. Try again in a moment.",
-                               retry: retryForFailedBuild(choice: latest.choice))
+                step = .failed(message: planStore.isGoalActive
+                                   ? "The build didn't finish. Try again in a moment."
+                                   : "We couldn't build your plan. Try again in a moment.",
+                               retry: retryForFailedBuild(latest))
             case "confirmed":
                 // Confirmed from another device.
                 await finishConfirmed(planVersionId: latest.plan_version_id, apiClient: apiClient, planStore: planStore)
             default:
-                step = .failed(message: "This plan is no longer available. Choose what's next again.", retry: .choose)
+                // Replaced from another device, or the goal it was for has ended.
+                await refreshGoalSummary(apiClient: apiClient, planStore: planStore)
+                step = .failed(message: planStore.isGoalActive
+                                   ? "This plan is no longer available."
+                                   : "This plan is no longer available. Choose what's next again.",
+                               retry: .choose)
             }
             return true
         case .failure(_, let message):
@@ -256,6 +303,25 @@ final class NextPlanStore {
         }
     }
 
+    // MARK: - Ending a Goal
+
+    /// Ends the active goal without a new one, then refreshes the plan, which is
+    /// now easy running. Returns an error message, or nil on success.
+    func endGoal(cycleId: String, apiClient: APIClient, planStore: PlanStore) async -> String? {
+        switch await apiClient.endGoal(cycleId: cycleId) {
+        case .success:
+            await refreshPlan(apiClient: apiClient, planStore: planStore)
+            // Ending a goal drops a plan that was being built or waiting.
+            await refreshStatus(apiClient: apiClient)
+            endedGoalCycleId = cycleId
+            return nil
+        case .failure(let code, let message):
+            // 404 and 409: the goal changed meanwhile, so what is shown is behind.
+            if [404, 409].contains(code) { await refreshGoalSummary(apiClient: apiClient, planStore: planStore) }
+            return message
+        }
+    }
+
     // MARK: - Reset
 
     /// Clears everything on sign-out.
@@ -272,6 +338,7 @@ final class NextPlanStore {
         reveal = .loading
         confirmError = nil
         confirmedPlanVersionId = nil
+        endedGoalCycleId = nil
         lastRequest = nil
     }
 
@@ -282,16 +349,25 @@ final class NextPlanStore {
         defer { isSubmitting = false }
         raceError = nil
         lastRequest = request
+        let isDuringGoal = planStore.isGoalActive
         // Nothing to follow until the server has the new request.
         pollingRequestId = nil
 
         switch await apiClient.requestNextPlan(request) {
         case .success(let response):
             let requestId = response.request_id ?? UUID().uuidString
-            status = NextPlanStatus(status: "building", request_id: requestId, choice: request.choice)
+            status = NextPlanStatus(building: request, requestId: requestId)
             pollingRequestId = requestId
             step = .building
         case .failure(let code, let message):
+            // During a goal the server says what stands in the way. The build that
+            // runs may be for another change, so it is offered, not followed.
+            if code == 409, isDuringGoal {
+                await refreshStatus(apiClient: apiClient)
+                await refreshGoalSummary(apiClient: apiClient, planStore: planStore)
+                rejectSubmit(message, retry: .choose)
+                return
+            }
             // 409 while a build runs: follow that build instead of failing.
             if code == 409, let open = await refreshStatus(apiClient: apiClient), open.isOpen {
                 follow(open)
@@ -299,13 +375,18 @@ final class NextPlanStore {
             }
             // Otherwise 409 means the athlete already moved on to a new plan.
             if code == 409 { await refreshGoalSummary(apiClient: apiClient, planStore: planStore) }
-            let text = Self.errorMessage(status: code, fallback: message)
-            if step == .raceGoal {
-                raceError = text
-            } else {
-                let retry: Retry = [0, 503].contains(code) || code >= 500 ? .resubmit(request) : .choose
-                step = .failed(message: text, retry: retry)
-            }
+            rejectSubmit(Self.errorMessage(status: code, fallback: message),
+                         retry: [0, 503].contains(code) || code >= 500 ? .resubmit(request) : .choose)
+        }
+    }
+
+    /// Shows why a choice was not accepted: under the race form, or in place of
+    /// the building screen.
+    private func rejectSubmit(_ message: String, retry: Retry) {
+        if step == .raceGoal {
+            raceError = message
+        } else {
+            step = .failed(message: message, retry: retry)
         }
     }
 
@@ -325,11 +406,14 @@ final class NextPlanStore {
         }
     }
 
-    private func retryForFailedBuild(choice: String?) -> Retry {
-        if let lastRequest, lastRequest.choice == (choice ?? lastRequest.choice) {
+    /// Sends the same request again: the one the status describes, which also
+    /// works after a relaunch, or the one sent here.
+    private func retryForFailedBuild(_ failed: NextPlanStatus) -> Retry {
+        if let request = NextPlanRequest(status: failed) { return .resubmit(request) }
+        if let lastRequest, lastRequest.choice == (failed.choice ?? lastRequest.choice) {
             return .resubmit(lastRequest)
         }
-        return choice == NextPlanChoice.race.rawValue ? .raceGoal : .resubmit(.fitness)
+        return failed.choice == NextPlanChoice.race.rawValue ? .raceGoal : .resubmit(.fitness)
     }
 
     private func finishConfirmed(planVersionId: String?, apiClient: APIClient, planStore: PlanStore) async {
@@ -337,7 +421,10 @@ final class NextPlanStore {
         if let previous = status {
             status = NextPlanStatus(status: "confirmed", request_id: previous.request_id, choice: previous.choice,
                                     plan_version_id: planVersionId ?? previous.plan_version_id,
-                                    cycle_id: previous.cycle_id, created_at: previous.created_at)
+                                    cycle_id: previous.cycle_id, created_at: previous.created_at,
+                                    same_race: previous.same_race, race_date: previous.race_date,
+                                    race_distance_m: previous.race_distance_m, race_name: previous.race_name,
+                                    goal_time_s: previous.goal_time_s)
         }
         pollingRequestId = nil
         lastRequest = nil
@@ -365,9 +452,15 @@ final class NextPlanStore {
         if case .success(let summary) = summary { planStore.setGoalSummary(summary) }
     }
 
-    private func refreshGoalSummary(apiClient: APIClient, planStore: PlanStore) async {
-        if case .success(let summary) = await apiClient.goalSummary() {
+    /// Returns why the summary could not be loaded, or nil on success.
+    @discardableResult
+    func refreshGoalSummary(apiClient: APIClient, planStore: PlanStore) async -> String? {
+        switch await apiClient.goalSummary() {
+        case .success(let summary):
             planStore.setGoalSummary(summary)
+            return nil
+        case .failure(_, let message):
+            return message
         }
     }
 

@@ -19,6 +19,27 @@ enum UnitSystem: String {
 /// All methods are stateless and side-effect free.
 enum FormatUtils {
 
+    // MARK: - Phase
+
+    /// Display name of a plan phase: `"base" → "Base building"`. A label without
+    /// a name of its own is tidied up: `"race_week" → "Race week"`. Nil when
+    /// there is none.
+    static func phaseName(_ label: String?) -> String? {
+        guard let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else { return nil }
+        switch label.lowercased() {
+        case "base":              return "Base building"
+        case "build":             return "Build phase"
+        case "peak":              return "Peak phase"
+        case "taper":             return "Taper"
+        case "return_to_running": return "Return to running"
+        case "general_fitness":   return "General fitness"
+        case "recovery":          return "Recovery"
+        default:
+            let words = label.replacingOccurrences(of: "_", with: " ")
+            return words.prefix(1).uppercased() + words.dropFirst()
+        }
+    }
+
     // MARK: - Distance
 
     /// Converts metres to a display string in the given unit system.
@@ -42,6 +63,21 @@ enum FormatUtils {
         case .metric:   return metres / 1000.0
         case .imperial: return metres / 1609.344
         }
+    }
+
+    /// A distance total without needless decimals, for rows and headlines:
+    /// `"148 mi"`, `"1,204 km"`. Under 10 it keeps one decimal: `"6.2 mi"`.
+    static func shortDistance(_ metres: Double, unit: UnitSystem = .metric) -> String {
+        "\(shortDistanceNumber(metres, unit: unit)) \(unit == .metric ? "km" : "mi")"
+    }
+
+    /// The number in `shortDistance`: `"148"`, `"1,204"`, `"6.2"`, `"5"`.
+    static func shortDistanceNumber(_ metres: Double, unit: UnitSystem = .metric) -> String {
+        let value = distanceValue(metres, unit: unit)
+        let tenths = (value * 10).rounded() / 10
+        let keepsDecimal = tenths < 10 && tenths != tenths.rounded()
+        return (keepsDecimal ? tenths : value.rounded())
+            .formatted(.number.precision(.fractionLength(keepsDecimal ? 1 : 0)).locale(Locale(identifier: "en_US")))
     }
 
     /// Full unit name shown under a large distance value: "Kilometers" or "Miles".

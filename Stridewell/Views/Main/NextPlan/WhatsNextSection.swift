@@ -3,7 +3,7 @@
 //  Stridewell
 //
 //  "What's next?" at the bottom of the goal recap: the three options with the
-//  coach's pick badged, then Continue. While a plan is being built or waits
+//  coach's pick marked, then Continue. While a plan is being built or waits
 //  for confirmation, a prompt to go back to it stands in for the options.
 //
 
@@ -72,7 +72,8 @@ struct WhatsNextSection: View {
         VStack(spacing: Spacing.sm + Spacing.xs) {
             ForEach(NextPlanChoice.allCases) { choice in
                 NextStepOptionCard(
-                    choice: choice,
+                    title: choice.title,
+                    message: choice.subtitle,
                     isSelected: selection == choice,
                     isSuggested: presentation.suggestion == choice
                 ) {
@@ -104,9 +105,10 @@ struct WhatsNextSection: View {
 
 // MARK: - Option
 
-/// One option: radio, title, optional "Coach's pick" badge and a description.
+/// One option: radio, title, "Coach's pick" when it is, and a description.
 struct NextStepOptionCard: View {
-    let choice: NextPlanChoice
+    let title: String
+    let message: String
     let isSelected: Bool
     var isSuggested = false
     let action: () -> Void
@@ -116,13 +118,12 @@ struct NextStepOptionCard: View {
             HStack(alignment: .top, spacing: Spacing.md) {
                 RadioMark(isSelected: isSelected)
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    HStack(spacing: Spacing.sm) {
-                        Text(choice.title)
-                            .font(.sofiaSans(size: 18, weight: .semibold))
-                            .foregroundStyle(AppColor.textPrimary)
-                        if isSuggested { CoachPickBadge() }
+                    // "Coach's pick" drops below the title when they don't fit.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) { heading }
+                        VStack(alignment: .leading, spacing: 2) { heading }
                     }
-                    Text(choice.subtitle)
+                    Text(message)
                         .font(.sofiaSans(size: 15))
                         .foregroundStyle(AppColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -145,6 +146,19 @@ struct NextStepOptionCard: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint(isSuggested ? "Your coach's pick" : "")
     }
+
+    @ViewBuilder
+    private var heading: some View {
+        Text(title)
+            .font(.sofiaSans(size: 18, weight: .semibold))
+            .foregroundStyle(AppColor.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+        if isSuggested {
+            Text("Coach's pick")
+                .font(.sofiaSans(size: 14, weight: .semibold))
+                .foregroundStyle(AppColor.accent)
+        }
+    }
 }
 
 private struct RadioMark: View {
@@ -161,21 +175,6 @@ private struct RadioMark: View {
         }
         .frame(width: 22, height: 22)
         .padding(.top, 1)
-    }
-}
-
-/// "COACH'S PICK" next to the suggested option.
-private struct CoachPickBadge: View {
-    var body: some View {
-        Text("Coach's pick")
-            .textCase(.uppercase)
-            .font(.sofiaSans(size: 10, weight: .bold))
-            .foregroundStyle(AppColor.accent)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, Spacing.sm)
-            .padding(.vertical, 3)
-            .background(AppColor.accent.opacity(0.12), in: Capsule())
     }
 }
 
@@ -233,7 +232,7 @@ private struct MaintainConfirmation: View {
 // MARK: - Open Plan
 
 /// Points back to a plan that is being built or waiting for confirmation.
-private struct OpenPlanCard: View {
+struct OpenPlanCard: View {
     let title: String
     let message: String
     let actionTitle: String
@@ -315,5 +314,10 @@ private struct SectionPreview: View {
 #Preview("Dark") {
     SectionPreview(recap: .sampleReady)
         .preferredColorScheme(.dark)
+}
+
+#Preview("Large text") {
+    SectionPreview(recap: .sampleReady)
+        .dynamicTypeSize(.accessibility2)
 }
 #endif

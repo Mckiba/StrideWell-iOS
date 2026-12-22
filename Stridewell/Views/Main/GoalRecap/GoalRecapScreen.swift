@@ -2,10 +2,11 @@
 //  GoalRecapScreen.swift
 //  Stridewell
 //
-//  Goal recap of a completed plan, pushed from the home widget or the
-//  "recap ready" push. Shows the stats as soon as they exist, asks for the race
-//  result when it is pending and polls while the recap is being built. While
-//  the athlete recovers after this goal, it ends with "What's next?".
+//  Goal recap of a completed plan or a goal ended early, pushed from the home
+//  widget, the "recap ready" push or past plans. Shows the stats as soon as they
+//  exist, asks for the race result when it is pending and polls while the recap
+//  is being built. While the athlete recovers after this goal, it ends with
+//  "What's next?".
 //
 
 import SwiftUI
@@ -13,6 +14,8 @@ import SwiftUI
 struct GoalRecapScreen: View {
 
     let cycleId: String
+    /// Opened from past plans: only a missing race result can still be added.
+    let isArchived: Bool
 
     @Environment(\.apiClient) private var apiClient
     @Environment(\.planStore) private var planStore
@@ -25,8 +28,9 @@ struct GoalRecapScreen: View {
     @State private var showFinishTime = false
     @State private var showDidNotRace = false
 
-    init(cycleId: String) {
+    init(cycleId: String, isArchived: Bool = false) {
         self.cycleId = cycleId
+        self.isArchived = isArchived
         _store = State(initialValue: GoalRecapStore(cycleId: cycleId))
     }
 
@@ -53,7 +57,8 @@ struct GoalRecapScreen: View {
                         onDidNotRace: { showDidNotRace = true },
                         onAskCoach: askCoach,
                         onRetry: { retryTrigger.toggle() },
-                        showsWhatsNext: planStore.goalSummary?.isRecovering(after: cycleId) == true
+                        showsWhatsNext: planStore.goalSummary?.isRecovering(after: cycleId) == true,
+                        isArchived: isArchived
                     )
                 }
                 .refreshable { await store.load(apiClient: apiClient) }
@@ -126,6 +131,8 @@ struct GoalRecapContent: View {
     /// Ends the recap with "What's next?". Only while the athlete is on the
     /// recovery cycle after this goal.
     var showsWhatsNext = false
+    /// Opened from past plans, without the ways on from here.
+    var isArchived = false
 
     @Environment(\.settingsStore) private var settingsStore
 
@@ -162,17 +169,24 @@ struct GoalRecapContent: View {
                 statsPlaceholder
             }
 
-            if !(recap.isFailed && recap.stats == nil) {
+            if !recap.isEndedEarly && !(recap.isFailed && recap.stats == nil) {
                 CoachReviewCard(state: recap.reviewState,
                                 fallbackHeadline: recap.headline,
                                 fallbackMessage: recap.message)
             }
 
-            AskCoachCard(title: presentation.askCoachTitle, action: onAskCoach)
+            if !recap.isEndedEarly && !isArchived {
+                AskCoachCard(title: presentation.askCoachTitle, action: onAskCoach)
 
-            if showsWhatsNext {
-                WhatsNextContainer(recap: recap)
-                    .padding(.top, Spacing.md)
+                if showsWhatsNext {
+                    WhatsNextContainer(recap: recap)
+                        .padding(.top, Spacing.md)
+                }
+            }
+
+            if let shareCard = RecapShareCard(recap: recap, unit: settingsStore.unitSystem) {
+                ShareRecapButton(card: shareCard)
+                    .padding(.top, Spacing.sm)
             }
         }
         .padding(.horizontal, Spacing.md + Spacing.xs)
@@ -211,10 +225,12 @@ private struct RecapPreview: View {
     var unit: UnitSystem = .imperial
     var recordedResult: RaceResultResponse? = nil
     var showsWhatsNext = true
+    var isArchived = false
 
     var body: some View {
         ScrollView {
-            GoalRecapContent(recap: recap, recordedResult: recordedResult, showsWhatsNext: showsWhatsNext)
+            GoalRecapContent(recap: recap, recordedResult: recordedResult, showsWhatsNext: showsWhatsNext,
+                             isArchived: isArchived)
         }
         .background(Color(uiColor: .systemGroupedBackground))
         .environment(\.settingsStore, .preview(unit))
@@ -255,6 +271,22 @@ private struct RecapPreview: View {
 
 #Preview("After the next plan started") {
     RecapPreview(recap: .sampleReady, showsWhatsNext: false)
+}
+
+#Preview("Ended early") {
+    RecapPreview(recap: .sampleEndedEarly)
+}
+
+#Preview("Ended early, building") {
+    RecapPreview(recap: .sampleEndedEarlyBuilding)
+}
+
+#Preview("From past plans") {
+    RecapPreview(recap: .sampleReady, isArchived: true)
+}
+
+#Preview("From past plans, result missing") {
+    RecapPreview(recap: .sampleResultPending, isArchived: true)
 }
 
 #Preview("Non-race block, metric") {

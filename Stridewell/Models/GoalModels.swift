@@ -24,7 +24,7 @@ struct GoalSummary: Codable {
     // Training cycle fields. Nil when the server doesn't track a cycle.
     let cycle_id: String?
     let cycle_kind: String?                  // "goal" | "recovery"
-    let cycle_status: String?                // "active" | "completed"
+    let cycle_status: String?                // "active" | "completed" | "ended_early"
     let cycle_goal_type: String?             // "race" | "fitness" | "base_building" | "return_to_running"
     let goal_label: String?                  // race name or goal, e.g. "Lake Sammamish Half"
     let goal_time_s: Int?
@@ -87,9 +87,14 @@ struct GoalSummary: Codable {
         return completion
     }
 
-    /// True while the athlete is on the recovery cycle after a completed goal,
-    /// choosing what comes next.
+    /// True while the athlete is on the recovery cycle after a completed or ended
+    /// goal, choosing what comes next.
     var isRecovering: Bool { cycle_kind == "recovery" }
+
+    /// True while a goal is being trained for, so it can be changed or ended.
+    var isGoalActive: Bool { cycle_kind == "goal" }
+
+    var isRace: Bool { goal_type == "race" }
 
     /// True while the recovery cycle that follows the completed goal `cycleId`
     /// is the athlete's current one.

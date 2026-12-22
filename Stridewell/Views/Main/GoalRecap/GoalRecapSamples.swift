@@ -3,7 +3,7 @@
 //  Stridewell
 //
 //  Sample recaps for previews: a half marathon run under goal, the same plan
-//  waiting for its result, and a non-race block.
+//  waiting for its result, a non-race block and a 10K goal ended early.
 //
 
 #if DEBUG
@@ -68,6 +68,33 @@ extension GoalRecap {
         dismissed_at: nil
     )
 
+    /// A 10K goal ended after five weeks: numbers only.
+    static let sampleEndedEarly = GoalRecap.sampleEnded(status: "ready", hasStats: true)
+
+    /// Just ended, with the numbers still being added up.
+    static let sampleEndedEarlyBuilding = GoalRecap.sampleEnded(status: "pending", hasStats: false)
+
+    private static func sampleEnded(status: String, hasStats: Bool) -> GoalRecap {
+        GoalRecap(
+            cycle_id: "cyc_3",
+            cycle_status: "ended_early",
+            status: status,
+            goal_label: "Seattle 10K",
+            goal_type: "race",
+            start_date: "2026-06-01",
+            end_date: "2026-07-05",
+            completed_at: "2026-07-05 18:00:00+00",
+            race_result: nil,
+            did_not_race_reason: nil,
+            headline: "Goal ended early.",
+            message: "5 weeks of training in the books.",
+            stats: hasStats ? .sampleEnded : nil,
+            narrative: nil,
+            seen_at: nil,
+            dismissed_at: nil
+        )
+    }
+
     static func sample(
         status: String = "ready",
         raceResult: String = "detected",
@@ -117,6 +144,36 @@ extension RaceResultResponse {
 extension RecapStats {
 
     private static let metresPerMile = 1609.344
+
+    /// Five weeks towards a race that was never run.
+    static let sampleEnded: RecapStats = {
+        let weeklyMiles = [10.0, 12.0, 14.0, 13.0, 12.0]
+        let start = DateUtils.parse("2026-06-01")!
+        let weekly = weeklyMiles.enumerated().map { index, miles in
+            let weekStart = Calendar.current.date(byAdding: .day, value: index * 7, to: start)!
+            return Week(week_start: DateUtils.format(weekStart),
+                        distance_m: miles * metresPerMile,
+                        plan_distance_m: miles * metresPerMile)
+        }
+        return RecapStats(
+            goal: Goal(label: "Seattle 10K", goal_type: "race", race_date: "2026-08-09", distance_m: 10_000,
+                       goal_time_s: nil, race_result: nil, did_not_race_reason: nil, finish_time_s: nil,
+                       goal_met: nil, margin_s: nil, avg_pace_s_per_km: nil, goal_pace_s_per_km: nil,
+                       splits: [], negative_split: nil),
+            period: Period(start_date: "2026-06-01", end_date: "2026-07-05", weeks: 5),
+            volume: Volume(total_distance_m: 61 * metresPerMile, plan_distance_m: 61 * metresPerMile,
+                           extra_distance_m: 0, total_time_s: 34_080, runs: 14, elevation_gain_m: 310,
+                           weekly: weekly,
+                           biggest_week: BiggestWeek(week_start: weekly[2].week_start,
+                                                     distance_m: weekly[2].distance_m)),
+            consistency: Consistency(planned_sessions: 20, completed_sessions: 14, completion_rate: 0.7,
+                                     longest_streak: 6, weeks_on_target: 3),
+            long_runs: LongRuns(first_m: 4 * metresPerMile, longest_m: 6.2 * metresPerMile),
+            fitness: Fitness(threshold_pace_start_s_per_km: 301.4, threshold_pace_end_s_per_km: 297.0,
+                             easy_pace_start_s_per_km: 360.4, easy_pace_end_s_per_km: 352.9),
+            adjustments: Adjustments(count: 1, by_trigger: ["missed_session": 1])
+        )
+    }()
 
     static func sample(
         goalType: String = "race",

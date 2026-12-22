@@ -21,7 +21,8 @@ struct GoalRecapPresentation {
 
     /// "PLAN COMPLETE" until a race result is in, then "GOAL COMPLETED".
     var kicker: String {
-        recap.isResultPending || recap.race_result == "did_not_race" ? "Plan complete" : "Goal completed"
+        if recap.isEndedEarly { return "Goal ended early" }
+        return recap.isResultPending || recap.race_result == "did_not_race" ? "Plan complete" : "Goal completed"
     }
 
     var title: String {
@@ -30,8 +31,13 @@ struct GoalRecapPresentation {
         return recap.isRace ? "Race goal" : "Training block"
     }
 
-    /// "March 7, 2026 · 10-week plan".
+    /// "March 7, 2026 · 10-week plan". A goal ended early has no finish to date it
+    /// by, so it shows when it ran: "Jun 1 - Jul 5, 2026 - 5 weeks".
     var subtitle: String {
+        if recap.isEndedEarly {
+            let dates = DateUtils.dateRange(from: recap.start_date, to: recap.end_date)
+            return "\(dates) - \(weeks) \(weeks == 1 ? "week" : "weeks")"
+        }
         let date = DateUtils.longDate(stats?.goal.race_date ?? recap.end_date)
         return "\(date) · \(weeks)-week plan"
     }
@@ -46,9 +52,10 @@ struct GoalRecapPresentation {
 
     // MARK: - Race Result
 
-    /// What the race result card shows. Nil for goals without a race.
+    /// What the race result card shows. Nil for goals without a race and for
+    /// goals ended before theirs.
     var raceCard: RaceCard? {
-        guard recap.isRace else { return nil }
+        guard recap.isRace, !recap.isEndedEarly else { return nil }
         switch recap.race_result {
         case "pending":
             return .entry
@@ -156,7 +163,9 @@ struct GoalRecapPresentation {
         if streak > 0 {
             rows.append(DetailRow(label: "Longest streak", value: "\(streak) \(streak == 1 ? "workout" : "workouts")"))
         }
-        rows.append(DetailRow(label: "Plan adjustments", value: "\(stats.adjustments.count)"))
+        if !recap.isEndedEarly {
+            rows.append(DetailRow(label: "Plan adjustments", value: "\(stats.adjustments.count)"))
+        }
         return rows
     }
 
@@ -172,18 +181,20 @@ struct GoalRecapPresentation {
     }
 
     /// One bar per week. For race goals the weeks after the biggest week are the
-    /// taper, and the week holding race day is labelled "Race".
+    /// taper, and the week holding race day is labelled "Race". A goal ended early
+    /// reached neither.
     var weekBars: [WeekBar] {
         guard let weekly = stats?.volume.weekly, !weekly.isEmpty else { return [] }
         let peakIndex = weekly.indices.max { weekly[$0].distance_m < weekly[$1].distance_m } ?? 0
-        let raceDate = recap.isRace ? stats?.goal.race_date : nil
+        let reachedRace = recap.isRace && !recap.isEndedEarly
+        let raceDate = reachedRace ? stats?.goal.race_date : nil
         return weekly.enumerated().map { index, week in
             let isRaceWeek = raceDate.map { Self.week(week.week_start, contains: $0) } ?? false
             return WeekBar(
                 weekStart: week.week_start,
                 label: isRaceWeek ? "Race" : "\(index + 1)",
                 distanceM: week.distance_m,
-                isTaper: recap.isRace && index > peakIndex,
+                isTaper: reachedRace && index > peakIndex,
                 isRaceWeek: isRaceWeek
             )
         }
@@ -191,16 +202,23 @@ struct GoalRecapPresentation {
 
     var hasTaper: Bool { weekBars.contains { $0.isTaper } }
 
-    /// "Built from 21 to 38 miles a week."
+    /// "Built from 21 to 38 miles a week.", or for a goal ended early "Five weeks
+    /// of running."
     var weeklyTitle: String? {
         let values = weekBars.map { FormatUtils.distanceValue($0.distanceM, unit: unit) }
         guard let peak = values.max(), peak > 0 else { return nil }
+        if recap.isEndedEarly { return Self.weeksOfRunning(values.count) }
         let first = Int((values.first { $0 > 0 } ?? 0).rounded())
         let top = Int(peak.rounded())
         let unitWord = unit == .imperial ? "miles" : "km"
         return first < top
             ? "Built from \(first) to \(top) \(unitWord) a week."
             : "Peaked at \(top) \(unitWord) a week."
+    }
+
+    private static func weeksOfRunning(_ weeks: Int) -> String {
+        let count = NumberFormatter.localizedString(from: NSNumber(value: weeks), number: .spellOut)
+        return "\(count.prefix(1).uppercased())\(count.dropFirst()) \(weeks == 1 ? "week" : "weeks") of running."
     }
 
     private static func week(_ weekStart: String, contains date: String) -> Bool {
@@ -234,7 +252,7 @@ struct GoalRecapPresentation {
         let threshold = Self.improved(fitness?.threshold_pace_start_s_per_km, fitness?.threshold_pace_end_s_per_km)
         let easy = Self.improved(fitness?.easy_pace_start_s_per_km, fitness?.easy_pace_end_s_per_km)
         switch (threshold, easy) {
-        case (true, true):  return "Faster at every effort."
+        case (true, true):  return recap.isEndedEarly ? "Faster than you started." : "Faster at every effort."
         case (true, false): return "Faster at threshold pace."
         case (false, true): return "Easy runs got faster."
         default:

@@ -2,8 +2,8 @@
 //  GoalRecapModels.swift
 //  Stridewell
 //
-//  Goal recap of a completed training cycle (GET /cycles/:id/recap) and the
-//  race result an athlete records for it (POST /cycles/:id/race-result).
+//  Goal recap of a completed or ended training cycle (GET /cycles/:id/recap)
+//  and the race result an athlete records for it (POST /cycles/:id/race-result).
 //  Every distance is in metres, every time in seconds, every pace in s/km.
 //
 
@@ -13,6 +13,7 @@ import Foundation
 
 struct GoalRecap: Codable, Equatable {
     let cycle_id: String
+    var cycle_status: String? = nil          // "completed" | "ended_early", nil from an older server
     let status: String                       // "pending" | "ready" | "failed"
     let goal_label: String?
     let goal_type: String?                   // "race" | "fitness" | "base_building" | "return_to_running"
@@ -31,7 +32,10 @@ struct GoalRecap: Codable, Equatable {
     var isPending: Bool { status == "pending" }
     var isFailed: Bool { status == "failed" }
     var isRace: Bool { goal_type == "race" }
-    var isResultPending: Bool { race_result == "pending" }
+    /// The athlete ended or replaced the goal before it was done: numbers only,
+    /// with no race result and no coach's review.
+    var isEndedEarly: Bool { cycle_status == "ended_early" }
+    var isResultPending: Bool { race_result == "pending" && !isEndedEarly }
 
     /// What the coach's review section shows.
     var reviewState: ReviewState {
