@@ -11,7 +11,7 @@ import Foundation
 
 struct NextPlanPresentation: Equatable {
 
-    /// The coach's suggestion, badged and pre-selected. Nil while the race
+    /// The coach's suggestion, marked and pre-selected. Nil while the race
     /// result is pending or when the review has none.
     let suggestion: NextPlanChoice?
     let subtitle: String
@@ -54,8 +54,7 @@ struct NextPlanPresentation: Equatable {
         let goal = recap.stats?.goal
         if let distance = goal?.distance_m, distance > 0 {
             // The recap holds the exact distance, such as 21097.5 for a half.
-            let standard = RaceGoalDraft.standardDistances.first { abs($0.meters - distance) / $0.meters < 0.02 }
-            draft.distanceM = standard?.meters ?? distance
+            draft.distanceM = RaceGoalDraft.standardDistance(near: distance)?.meters ?? distance
         }
         draft.goalTimeS = goal?.goal_time_s
         if let label = recap.goal_label ?? goal?.label, !isDistanceLabel(label) { draft.name = label }

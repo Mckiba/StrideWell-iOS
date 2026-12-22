@@ -2,11 +2,40 @@
 //  GoalRecapComponents.swift
 //  Stridewell
 //
-//  Building blocks shared by the goal recap sections: the section card, its
-//  label and title, label/value detail rows and tappable action rows.
+//  Building blocks shared by the goal recap sections and the goal screen: the
+//  screen header, the section card, its label and title, label/value detail
+//  rows and tappable action rows.
 //
 
 import SwiftUI
+
+// MARK: - Screen Header
+
+/// Kicker, large title and an optional line under it.
+struct ScreenHeader: View {
+    let kicker: String
+    let title: String
+    var subtitle: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            Text(kicker)
+                .textCase(.uppercase)
+                .font(.sofiaSans(size: 13, weight: .semibold))
+                .foregroundStyle(AppColor.textSecondary)
+            Text(title)
+                .font(.sofiaSans(size: 34, weight: .bold))
+                .foregroundStyle(AppColor.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.sofiaSans(size: 16))
+                    .foregroundStyle(AppColor.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
 
 // MARK: - Section Card
 

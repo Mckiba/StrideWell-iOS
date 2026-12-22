@@ -9,6 +9,9 @@ struct PlanRevealContent: View {
 
     let screenState: ScreenState
     let confirmError: String?
+    /// What confirming changes for an athlete who already has a goal. Set, the
+    /// plan ends with "Ready to switch?" in place of the "Start training" bar.
+    var closing: String? = nil
     var onConfirm: () -> Void = {}
     var onRetry: () -> Void = {}
 
@@ -107,37 +110,47 @@ struct PlanRevealContent: View {
                         .padding(.bottom, 16)
                 }
 
-                Color.clear.frame(height: 96)
+                if let closing {
+                    PlanSwitchCard(message: closing, errorMessage: confirmError,
+                                   isConfirming: isConfirming, onConfirm: onConfirm)
+                        .padding(16)
+                } else {
+                    Color.clear.frame(height: 96)
+                }
             }
         }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 4) {
-                if let err = confirmError {
-                    Text(err)
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 16)
-                }
-                Button(action: onConfirm) {
-                    Group {
-                        if isConfirming {
-                            ProgressView()
-                                .tint(.white)
-                        } else {
-                            Text("Start training")
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(isConfirming)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 32)
-            }
-            .background(.regularMaterial)
+            if closing == nil { confirmBar(isConfirming: isConfirming) }
         }
+    }
+
+    private func confirmBar(isConfirming: Bool) -> some View {
+        VStack(spacing: 4) {
+            if let err = confirmError {
+                Text(err)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+            }
+            Button(action: onConfirm) {
+                Group {
+                    if isConfirming {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Text("Start training")
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(isConfirming)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
+        }
+        .background(.regularMaterial)
     }
 
     // MARK: - Sub-views
@@ -203,33 +216,70 @@ struct PlanRevealContent: View {
     }
 }
 
+// MARK: - Switch Card
+
+/// "Ready to switch?": what confirming the plan changes, then the button.
+struct PlanSwitchCard: View {
+    let message: String
+    var errorMessage: String? = nil
+    var isConfirming = false
+    var onConfirm: () -> Void = {}
+
+    var body: some View {
+        CardView(padding: Spacing.md + Spacing.xs) {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                VStack(alignment: .leading, spacing: Spacing.sm) {
+                    Text("Ready to switch?")
+                        .font(.sofiaSans(size: 22, weight: .bold))
+                        .foregroundStyle(AppColor.textPrimary)
+                    Text(message)
+                        .font(.sofiaSans(size: 16))
+                        .foregroundStyle(AppColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let errorMessage {
+                    Text(errorMessage)
+                        .font(.sofiaSans(size: 15))
+                        .foregroundStyle(AppColor.destructive)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                WhatsNextButton(title: "Use this plan", isLoading: isConfirming, action: onConfirm)
+            }
+        }
+    }
+}
+
 // MARK: - Previews
 
-private let mockPlan = PlanVersionResponse(
-    plan_version_id: "pv_preview",
-    source: .architect,
-    start_date: "2026-03-10",
-    horizon_days: 7,
-    phase_label: "base_building",
-    coaching_notes: "We're starting with a gentle base-building phase to establish your aerobic foundation before adding intensity.",
-    rationale_bullets: [
-        "Your recent weekly mileage of 25 km suggests a solid foundation",
-        "Building to 35 km/week over 4 weeks before adding tempo work",
-        "Rest days placed after back-to-back run days for recovery"
-    ],
-    warning_flags: ["Avoid running on consecutive days if shin pain returns"],
-    weeks: [
-        PlanVersionWeek(
-            week_number: 1,
-            start_date: "2026-03-10",
-            days: [
-                PlanDay(date: "2026-03-10", workout: Workout(type: .easy, label: "Easy Run", description: "Relaxed pace, focus on form", target_distance_m: 5000, target_duration_s: 1800, target_pace_s_per_km: 360, intensity: .easy, notes: nil), notes: nil),
-                PlanDay(date: "2026-03-11", workout: Workout(type: .rest, label: "Rest Day", description: nil, target_distance_m: nil, target_duration_s: nil, target_pace_s_per_km: nil, intensity: .very_easy, notes: nil), notes: nil),
-                PlanDay(date: "2026-03-12", workout: Workout(type: .tempo, label: "Tempo Run", description: "Warm up 10 min, tempo 20 min, cool down 10 min", target_distance_m: 8000, target_duration_s: 2400, target_pace_s_per_km: 300, intensity: .moderate, notes: "Keep tempo effort conversational-plus"), notes: nil),
-            ]
-        )
-    ]
-)
+private func mockPlan(
+    notes: String? = "We're starting with a gentle base-building phase to establish your aerobic foundation before adding intensity."
+) -> PlanVersionResponse {
+    PlanVersionResponse(
+        plan_version_id: "pv_preview",
+        source: .architect,
+        start_date: "2026-03-10",
+        horizon_days: 7,
+        phase_label: "base",
+        coaching_notes: notes,
+        rationale_bullets: [
+            "Your recent weekly mileage of 25 km suggests a solid foundation",
+            "Building to 35 km/week over 4 weeks before adding tempo work",
+            "Rest days placed after back-to-back run days for recovery"
+        ],
+        warning_flags: ["Avoid running on consecutive days if shin pain returns"],
+        weeks: [
+            PlanVersionWeek(
+                week_number: 1,
+                start_date: "2026-03-10",
+                days: [
+                    PlanDay(date: "2026-03-10", workout: Workout(type: .easy, label: "Easy Run", description: "Relaxed pace, focus on form", target_distance_m: 5000, target_duration_s: 1800, target_pace_s_per_km: 360, intensity: .easy, notes: nil), notes: nil),
+                    PlanDay(date: "2026-03-11", workout: Workout(type: .rest, label: "Rest Day", description: nil, target_distance_m: nil, target_duration_s: nil, target_pace_s_per_km: nil, intensity: .very_easy, notes: nil), notes: nil),
+                    PlanDay(date: "2026-03-12", workout: Workout(type: .tempo, label: "Tempo Run", description: "Warm up 10 min, tempo 20 min, cool down 10 min", target_distance_m: 8000, target_duration_s: 2400, target_pace_s_per_km: 300, intensity: .moderate, notes: "Keep tempo effort conversational-plus"), notes: nil),
+                ]
+            )
+        ]
+    )
+}
 
 #Preview("Loading") {
     NavigationStack {
@@ -241,7 +291,15 @@ private let mockPlan = PlanVersionResponse(
 
 #Preview("Loaded") {
     NavigationStack {
-        PlanRevealContent(screenState: .loaded(mockPlan), confirmError: nil)
+        PlanRevealContent(screenState: .loaded(mockPlan()), confirmError: nil)
+            .navigationTitle("Your plan")
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+#Preview("Loaded, no notes") {
+    NavigationStack {
+        PlanRevealContent(screenState: .loaded(mockPlan(notes: nil)), confirmError: nil)
             .navigationTitle("Your plan")
             .navigationBarTitleDisplayMode(.inline)
     }
@@ -250,12 +308,26 @@ private let mockPlan = PlanVersionResponse(
 #Preview("Confirm Error") {
     NavigationStack {
         PlanRevealContent(
-            screenState: .loaded(mockPlan),
+            screenState: .loaded(mockPlan()),
             confirmError: "Failed to confirm plan. Please try again."
         )
         .navigationTitle("Your plan")
         .navigationBarTitleDisplayMode(.inline)
     }
+}
+
+#Preview("Ready to switch") {
+    ScrollView {
+        VStack(spacing: Spacing.md) {
+            PlanSwitchCard(message: "Your race moves to May 16. The 5 weeks you have trained still count.")
+            PlanSwitchCard(message: "Vancouver Marathon ends here and moves to past plans.",
+                           errorMessage: "This plan can't be started any more.")
+            PlanSwitchCard(message: "Your goal time is now 3:45:00. The 5 weeks you have trained still count.",
+                           isConfirming: true)
+        }
+        .padding(Spacing.md)
+    }
+    .background(Color(uiColor: .systemGroupedBackground))
 }
 
 #Preview("Error") {

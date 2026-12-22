@@ -206,6 +206,48 @@ enum DateUtils {
         return f
     }()
 
+    /// "May 2" for a YYYY-MM-DD date.
+    static func shortMonthDay(_ dateString: String) -> String {
+        guard let date = parse(dateString) else { return dateString }
+        return shortMonthDayFormatter.string(from: date)
+    }
+
+    /// "May 16" or "September 16" for a YYYY-MM-DD date, with the month in full.
+    static func monthDay(_ dateString: String) -> String {
+        guard let date = parse(dateString) else { return dateString }
+        return monthDayFormatter.string(from: date)
+    }
+
+    /// "Oct 5 - Dec 13, 2026", or "Dec 28, 2025 - Mar 7, 2026" across a new year.
+    static func dateRange(from start: String, to end: String) -> String {
+        dateRange(from: start, to: end, day: shortMonthDayFormatter, dayAndYear: shortDateFormatter)
+    }
+
+    /// "August 3 - September 27, 2026", or both years across a new year.
+    static func longDateRange(from start: String, to end: String) -> String {
+        dateRange(from: start, to: end, day: monthDayFormatter, dayAndYear: longMonthDayYearFormatter)
+    }
+
+    private static func dateRange(from start: String, to end: String,
+                                  day: DateFormatter, dayAndYear: DateFormatter) -> String {
+        guard let first = parse(start), let last = parse(end) else { return "\(start) - \(end)" }
+        let sameYear = Calendar.current.isDate(first, equalTo: last, toGranularity: .year)
+        return "\((sameYear ? day : dayAndYear).string(from: first)) - \(dayAndYear.string(from: last))"
+    }
+
+    // MARK: - Server Timestamps
+
+    /// Parses a Postgres timestamp such as "2026-12-21 10:00:00.123+00", which
+    /// ISO-8601 parsers reject, as well as plain ISO-8601.
+    static func parseServerTimestamp(_ text: String) -> Date? {
+        if let date = parseISO8601(text) { return date }
+        var iso = text.replacingOccurrences(of: " ", with: "T")
+        // Microseconds and a bare hour offset are what the ISO parsers stumble on.
+        iso = iso.replacingOccurrences(of: #"\.\d+"#, with: "", options: .regularExpression)
+        if iso.range(of: #"[+-]\d{2}$"#, options: .regularExpression) != nil { iso += ":00" }
+        return parseISO8601(iso)
+    }
+
     // MARK: - Parse / Format (YYYY-MM-DD)
 
     /// Parse a YYYY-MM-DD string into a Date.
@@ -353,6 +395,9 @@ enum DateUtils {
     private static let monthYearLongFormatter   = formatter("MMMM yyyy")
     private static let yearFormatter            = formatter("yyyy")
     private static let monthDayFormatter        = formatter("MMMM d")
+    private static let shortMonthDayFormatter   = formatter("MMM d")
+    private static let shortDateFormatter       = formatter("MMM d, yyyy")
+    private static let longMonthDayYearFormatter = formatter("MMMM d, yyyy")
     private static let weekdayInitialFormatter  = formatter("EEEEE")
     private static let monthInitialFormatter    = formatter("MMMMM")
     private static let weekdayMonthDayFormatter = formatter("EEE, MMM d")

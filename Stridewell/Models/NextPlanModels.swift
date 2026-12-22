@@ -2,7 +2,8 @@
 //  NextPlanModels.swift
 //  Stridewell
 //
-//  The "What's next" choice after a completed goal (POST /cycles/next), the
+//  The athlete's next plan, chosen after a goal ends ("What's next") or in
+//  place of the active one ("Your goal"): the choice (POST /cycles/next), the
 //  build it starts (GET /cycles/next/status) and its confirmation
 //  (POST /cycles/next/confirm).
 //
@@ -46,6 +47,8 @@ struct NextPlanRequest: Encodable, Equatable {
     var race_distance_m: Double? = nil
     var goal_time_s: Int? = nil
     var race_name: String? = nil
+    /// Set only when the active race moves to a new date or goal time.
+    var same_race: Bool? = nil
 
     static let fitness = NextPlanRequest(choice: NextPlanChoice.fitness.rawValue)
     static let maintain = NextPlanRequest(choice: NextPlanChoice.maintain.rawValue)
@@ -53,6 +56,32 @@ struct NextPlanRequest: Encodable, Equatable {
     static func race(date: String, distanceM: Double, goalTimeS: Int?, name: String?) -> NextPlanRequest {
         NextPlanRequest(choice: NextPlanChoice.race.rawValue, race_date: date, race_distance_m: distanceM,
                         goal_time_s: goalTimeS, race_name: name)
+    }
+
+    /// The active race with a new date or goal time. The server keeps its name.
+    /// Leaving out the goal time removes it.
+    static func sameRace(date: String, distanceM: Double, goalTimeS: Int?) -> NextPlanRequest {
+        NextPlanRequest(choice: NextPlanChoice.race.rawValue, race_date: date, race_distance_m: distanceM,
+                        goal_time_s: goalTimeS, same_race: true)
+    }
+}
+
+extension NextPlanRequest {
+
+    /// The request a build was started with, from its status. Nil when the
+    /// status doesn't say enough to send it again.
+    init?(status: NextPlanStatus) {
+        switch status.choice {
+        case NextPlanChoice.fitness.rawValue:
+            self = .fitness
+        case NextPlanChoice.race.rawValue:
+            guard let date = status.race_date, let distance = status.race_distance_m else { return nil }
+            self = status.isSameRace
+                ? .sameRace(date: date, distanceM: distance, goalTimeS: status.goal_time_s)
+                : .race(date: date, distanceM: distance, goalTimeS: status.goal_time_s, name: status.race_name)
+        default:
+            return nil
+        }
     }
 }
 
@@ -73,22 +102,54 @@ struct NextPlanStatus: Codable, Equatable {
     let choice: String?                  // "race" | "fitness"
     let plan_version_id: String?         // set when ready or confirmed
     let cycle_id: String?
-    let created_at: String?
+    let created_at: String?              // server timestamp, "2026-12-21 10:00:00+00"
+    // What was asked for. The race fields are nil for fitness.
+    let same_race: Bool?
+    let race_date: String?               // "YYYY-MM-DD"
+    let race_distance_m: Double?
+    let race_name: String?
+    let goal_time_s: Int?
 
     init(status: String, request_id: String? = nil, choice: String? = nil,
-         plan_version_id: String? = nil, cycle_id: String? = nil, created_at: String? = nil) {
+         plan_version_id: String? = nil, cycle_id: String? = nil, created_at: String? = nil,
+         same_race: Bool? = nil, race_date: String? = nil, race_distance_m: Double? = nil,
+         race_name: String? = nil, goal_time_s: Int? = nil) {
         self.status = status
         self.request_id = request_id
         self.choice = choice
         self.plan_version_id = plan_version_id
         self.cycle_id = cycle_id
         self.created_at = created_at
+        self.same_race = same_race
+        self.race_date = race_date
+        self.race_distance_m = race_distance_m
+        self.race_name = race_name
+        self.goal_time_s = goal_time_s
     }
+
+    /// A build that was just started with `request`.
+    init(building request: NextPlanRequest, requestId: String) {
+        self.init(status: "building", request_id: requestId, choice: request.choice,
+                  same_race: request.same_race, race_date: request.race_date,
+                  race_distance_m: request.race_distance_m, race_name: request.race_name,
+                  goal_time_s: request.goal_time_s)
+    }
+
+    /// The active race with a new date or goal time, rather than a new goal.
+    var isSameRace: Bool { same_race == true }
 
     var isBuilding: Bool { status == "building" }
     var isReady: Bool { status == "ready" && plan_version_id != nil }
     /// A build the athlete can come back to: still running, or waiting for confirmation.
     var isOpen: Bool { isBuilding || isReady }
+
+    /// A failed build from the last few days that can be sent again as it was.
+    /// Older ones are left alone: the server reports the latest build forever.
+    func isRecentFailure(now: Date = Date()) -> Bool {
+        guard status == "failed", NextPlanRequest(status: self) != nil,
+              let created = created_at.flatMap({ DateUtils.parseServerTimestamp($0) }) else { return false }
+        return now.timeIntervalSince(created) < 3 * 24 * 3600
+    }
 }
 
 struct NextPlanConfirmResponse: Codable, Equatable {
@@ -107,11 +168,25 @@ struct RaceGoalDraft: Equatable {
     /// Target finish time in seconds. Nil for no target.
     var goalTimeS: Int? = nil
     var name: String = ""
+    /// The race being trained for: only its date and goal time can change.
+    var isSameRace = false
+    /// The distance of the race being trained for is known, so it can't change.
+    var isDistanceFixed = false
 
     /// Race distances the form offers.
     static let standardDistances: [(label: String, meters: Double)] = [
         ("5K", 5000), ("10K", 10000), ("Half", 21097), ("Marathon", 42195),
     ]
+
+    /// "Half", "Marathon", or the distance itself for any other race. The goal
+    /// holds the exact distance, such as 21097.5 for a half.
+    func distanceName(unit: UnitSystem) -> String {
+        Self.standardDistance(near: distanceM)?.label ?? FormatUtils.distance(distanceM, unit: unit)
+    }
+
+    static func standardDistance(near meters: Double) -> (label: String, meters: Double)? {
+        standardDistances.first { abs($0.meters - meters) / $0.meters < 0.02 }
+    }
 
     /// Target times the server accepts: ten minutes to 48 hours.
     static let goalTimeRange = 600...172_800
@@ -147,6 +222,8 @@ struct RaceGoalDraft: Equatable {
     }
 
     var request: NextPlanRequest {
-        .race(date: DateUtils.format(date), distanceM: distanceM, goalTimeS: goalTimeS, name: trimmedName)
+        isSameRace
+            ? .sameRace(date: DateUtils.format(date), distanceM: distanceM, goalTimeS: goalTimeS)
+            : .race(date: DateUtils.format(date), distanceM: distanceM, goalTimeS: goalTimeS, name: trimmedName)
     }
 }

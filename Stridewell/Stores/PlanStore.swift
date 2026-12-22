@@ -58,6 +58,16 @@ final class PlanStore {
     /// Persisted to UserDefaults; used by the offline banner to show freshness.
     private(set) var lastFetchTime: [String: Date] = [:]
 
+    /// True while a goal is being trained for, as far as the app knows.
+    var isGoalActive: Bool { goalSummary?.isGoalActive == true }
+
+    /// Past plans from GET /cycles, persisted so the list opens offline. Nil
+    /// until they were loaded once.
+    private(set) var pastPlans: [PastPlan]? = nil
+
+    /// `lastFetched(for:)` key of the past plans.
+    static let pastPlansKey = "past-plans"
+
     /// True when the plan version has changed since the user last viewed it.
     var hasPlanChanged: Bool {
         guard let current = currentPlanVersionId,
@@ -76,6 +86,7 @@ final class PlanStore {
     private static let lastFetchTimeKey   = "PlanStore.lastFetchTime"
     private static let cachedGoalKey      = "PlanStore.cachedGoal"
     private static let cachedRecentRunsKey = "PlanStore.cachedRecentRuns"
+    private static let cachedPastPlansKey = "PlanStore.cachedPastPlans"
 
     // MARK: - Init
 
@@ -111,6 +122,11 @@ final class PlanStore {
             cachedRecentRuns = runs
         }
 
+        if let data = UserDefaults.standard.data(forKey: Self.cachedPastPlansKey),
+           let plans = try? JSONDecoder().decode([PastPlan].self, from: data) {
+            pastPlans = plans
+        }
+
         // Pre-populate currentWeek so HomeScreen "Next Workout" works offline
         let thisWeekStart = DateUtils.format(DateUtils.mondayOfWeek(containing: Date()))
         if let thisWeek = weekCache[thisWeekStart] {
@@ -140,6 +156,15 @@ final class PlanStore {
         if let data = try? JSONEncoder().encode(runs) {
             UserDefaults.standard.set(data, forKey: Self.cachedRecentRunsKey)
         }
+    }
+
+    func setPastPlans(_ plans: [PastPlan]) {
+        pastPlans = plans
+        lastFetchTime[Self.pastPlansKey] = Date()
+        if let data = try? JSONEncoder().encode(plans) {
+            UserDefaults.standard.set(data, forKey: Self.cachedPastPlansKey)
+        }
+        persistLastFetchTime()
     }
 
     func setTodayPlanDay(_ day: PlanDay) {
@@ -184,7 +209,7 @@ final class PlanStore {
         lastFetchTime[week.start_date] = Date()
 
         // Keep only the 8 most recently fetched weeks (by fetch time, not calendar order).
-        // lastFetchTime also holds the non-week key "today", so filter to week keys —
+        // lastFetchTime also holds non-week keys such as "today", so filter to week keys —
         // otherwise "today" can be picked and the removal is a no-op that leaves the
         // cache over its bound.
         if weekCache.count > 8 {
@@ -220,7 +245,7 @@ final class PlanStore {
     /// Drops every cached week. Called when the plan version changes.
     private func clearWeekCache() {
         weekCache = [:]
-        lastFetchTime = lastFetchTime.filter { $0.key == "today" }
+        lastFetchTime = lastFetchTime.filter { ["today", Self.pastPlansKey].contains($0.key) }
     }
 
     // MARK: - Offline Fallback
@@ -276,6 +301,7 @@ final class PlanStore {
         inFlightWeeks = []
         cachedToday = nil
         cachedRecentRuns = []
+        pastPlans = nil
         lastFetchTime = [:]
         UserDefaults.standard.removeObject(forKey: Self.lastSeenKey)
         UserDefaults.standard.removeObject(forKey: Self.cachedTodayKey)
@@ -284,6 +310,7 @@ final class PlanStore {
         UserDefaults.standard.removeObject(forKey: Self.lastFetchTimeKey)
         UserDefaults.standard.removeObject(forKey: Self.cachedGoalKey)
         UserDefaults.standard.removeObject(forKey: Self.cachedRecentRunsKey)
+        UserDefaults.standard.removeObject(forKey: Self.cachedPastPlansKey)
     }
 
     // MARK: - Private Persistence

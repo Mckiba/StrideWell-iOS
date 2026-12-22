@@ -25,6 +25,8 @@
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Stridewell uses your location to show current weather conditions on your training dashboard.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Stridewell saves your recap image to your photo library when you choose Save Image.</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Inter-Regular.ttf</string>

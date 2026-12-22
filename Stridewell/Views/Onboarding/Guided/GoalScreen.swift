@@ -3,9 +3,9 @@
 //  Stridewell
 //
 //  Captures the training goal. During onboarding, choosing a race reveals an
-//  optional distance-and-date row. After a completed goal, the same screen
-//  takes the next race (distance, date, target time and name) and starts
-//  building its plan.
+//  optional distance-and-date row. For a next plan, the same screen takes the
+//  race (distance, date, target time and name), or a new date and target time
+//  for the race being trained for, and starts building its plan.
 //
 
 import SwiftUI
@@ -15,7 +15,7 @@ struct GoalScreen: View {
     enum Mode {
         /// The onboarding intake step, answered through the coach chat.
         case onboarding
-        /// The next race after a completed goal, sent to POST /cycles/next.
+        /// The race of a next plan, sent to POST /cycles/next.
         case nextRace
     }
 
@@ -174,6 +174,9 @@ struct RaceGoalFields: View {
     /// Adds a segment for a distance outside the standard ones, such as a
     /// postponed 15K.
     var showsOtherDistance = false
+    /// Shown as plain rows when the race itself can't change.
+    var fixedDistance: String? = nil
+    var fixedName: String? = nil
 
     @Environment(\.settingsStore) private var settingsStore
     @State private var showGoalTime = false
@@ -190,10 +193,17 @@ struct RaceGoalFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Picker("Distance", selection: $distanceM) {
-                ForEach(distances, id: \.meters) { Text($0.label).tag($0.meters) }
+            if let fixedName {
+                fixedRow("Race", value: fixedName)
             }
-            .pickerStyle(.segmented)
+            if let fixedDistance {
+                fixedRow("Distance", value: fixedDistance)
+            } else {
+                Picker("Distance", selection: $distanceM) {
+                    ForEach(distances, id: \.meters) { Text($0.label).tag($0.meters) }
+                }
+                .pickerStyle(.segmented)
+            }
 
             if let dateRange {
                 DatePicker("Race date", selection: $date, in: dateRange, displayedComponents: .date)
@@ -230,7 +240,18 @@ struct RaceGoalFields: View {
             }
         }
     }
+
+    private func fixedRow(_ label: String, value: String) -> some View {
+        LabeledContent(label) {
+            Text(value)
+                .multilineTextAlignment(.trailing)
+        }
+        .font(.cardBody)
+        .padding(.vertical, Spacing.xs)
+    }
 }
+
+// MARK: - Goal Time
 
 /// Hours, minutes and seconds wheels for a target finish time.
 private struct GoalTimeSheet: View {
@@ -309,13 +330,22 @@ private struct GoalTimeSheet: View {
 
 // MARK: - Next Race
 
-/// The next race after a completed goal. Sends the race to POST /cycles/next
-/// through the next plan flow.
+/// The race of a next plan, or the race being trained for with a new date or
+/// target time. Sends it to POST /cycles/next through the next plan flow.
 private struct NextRaceForm: View {
 
     @Environment(\.apiClient) private var apiClient
     @Environment(\.planStore) private var planStore
     @Environment(\.nextPlanStore) private var store
+    @Environment(\.settingsStore) private var settingsStore
+
+    private var isSameRace: Bool { store.raceDraft.isSameRace }
+
+    private var intro: String {
+        isSameRace
+            ? "Pick a new date or target time. Your plan is rebuilt from today, and the weeks you have done still count."
+            : "Tell your coach about the race. Your next plan builds toward it from the fitness you just earned."
+    }
 
     var body: some View {
         @Bindable var store = store
@@ -324,7 +354,7 @@ private struct NextRaceForm: View {
                 OnboardingBackground(image: "goal")
 
                 VStack(spacing: 0) {
-                    Text("Your Next Race")
+                    Text(isSameRace ? "Your Race" : "Your Next Race")
                         .font(.system(size: 50, weight: .bold))
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.center)
@@ -334,7 +364,7 @@ private struct NextRaceForm: View {
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: Spacing.md) {
-                        Text("Tell your coach about the race. Your next plan builds toward it from the fitness you just earned.")
+                        Text(intro)
                             .font(.cardBody)
                             .foregroundStyle(AppColor.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -344,8 +374,12 @@ private struct NextRaceForm: View {
                             date: $store.raceDraft.date,
                             dateRange: RaceGoalDraft.dateRange(),
                             goalTimeS: $store.raceDraft.goalTimeS,
-                            name: $store.raceDraft.name,
-                            showsOtherDistance: true
+                            name: isSameRace ? nil : $store.raceDraft.name,
+                            showsOtherDistance: true,
+                            fixedDistance: store.raceDraft.isDistanceFixed
+                                ? store.raceDraft.distanceName(unit: settingsStore.unitSystem) : nil,
+                            fixedName: isSameRace && !NextPlanPresentation.isDistanceLabel(store.raceDraft.name)
+                                ? store.raceDraft.name : nil
                         )
 
                         if let error = store.raceError {
@@ -395,6 +429,18 @@ private struct NextRaceForm: View {
 #Preview("Next race") {
     let store = NextPlanStore()
     store.beginRace(prefill: NextPlanPresentation.raceDraft(for: .samplePostponed))
+    return NavigationStack {
+        GoalScreen(mode: .nextRace)
+    }
+    .environment(\.nextPlanStore, store)
+    .environment(\.settingsStore, .preview(.imperial))
+}
+
+#Preview("Same race") {
+    let store = NextPlanStore()
+    if let draft = YourGoalPresentation(summary: .sampleActiveRace, unit: .imperial).sameRaceDraft {
+        store.beginRace(prefill: draft)
+    }
     return NavigationStack {
         GoalScreen(mode: .nextRace)
     }

@@ -26,6 +26,8 @@ struct PlanScreen: View {
     @State private var selectedRun: Run? = nil
     @State private var showPlanChange = false
     @State private var nextGoalCycleId: String? = nil
+    @State private var showYourGoal = false
+    @State private var showPastPlans = false
 
     var body: some View {
         ZStack {
@@ -76,21 +78,34 @@ struct PlanScreen: View {
         .navigationDestination(item: $nextGoalCycleId) { cycleId in
             NextGoalScreen(cycleId: cycleId)
         }
+        .navigationDestination(isPresented: $showYourGoal) { YourGoalScreen() }
+        .navigationDestination(isPresented: $showPastPlans) { PastPlansScreen() }
         .onReceive(NotificationCenter.default.publisher(for: .openPlanChange)) { _ in
             showPlanChange = true
         }
-        .task(id: planStore.goalSummary?.isRecovering) {
-            guard planStore.goalSummary?.isRecovering == true else { return }
+        .task(id: planStore.goalSummary?.cycle_kind) {
+            // A next plan can be requested while recovering and during a goal.
+            guard planStore.goalSummary?.cycle_kind != nil else { return }
             await nextPlanStore.refreshStatus(apiClient: apiClient)
         }
-        .onChange(of: nextPlanStore.confirmedPlanVersionId) { _, planVersionId in
-            // The new plan starts this week.
-            guard planVersionId != nil else { return }
-            nextGoalCycleId = nil
-            selectedMonday = DateUtils.mondayOfWeek(containing: Date())
-            weekRuns = []
-            Task { await loadWeek(for: selectedMonday) }
+        .task(id: nextPlanStore.watchKey) {
+            await nextPlanStore.watchBuild(apiClient: apiClient, planStore: planStore)
         }
+        .onChange(of: nextPlanStore.confirmedPlanVersionId) { _, planVersionId in
+            if planVersionId != nil { showReplacedPlan() }
+        }
+        .onChange(of: nextPlanStore.endedGoalCycleId) { _, cycleId in
+            if cycleId != nil { showReplacedPlan() }
+        }
+    }
+
+    /// Back to this week, where the plan that just replaced the current one starts.
+    private func showReplacedPlan() {
+        nextGoalCycleId = nil
+        showYourGoal = false
+        selectedMonday = DateUtils.mondayOfWeek(containing: Date())
+        weekRuns = []
+        Task { await loadWeek(for: selectedMonday) }
     }
 
     // MARK: - Plan Content
@@ -116,11 +131,17 @@ struct PlanScreen: View {
                 weekDaysList
                 coachingNotesSection
                 weeklySummaryLink
+                yourGoalCard
             }
             .padding(.horizontal, Spacing.md)
             .padding(.vertical, Spacing.md)
         }
-        .refreshable { await loadWeek(for: selectedMonday, forceRefresh: true) }
+        .refreshable {
+            async let goal = nextPlanStore.refreshGoalSummary(apiClient: apiClient, planStore: planStore)
+            async let status = nextPlanStore.refreshStatus(apiClient: apiClient)
+            await loadWeek(for: selectedMonday, forceRefresh: true)
+            _ = await (goal, status)
+        }
     }
 
     // MARK: - Next Goal
@@ -286,6 +307,23 @@ struct PlanScreen: View {
             }
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Your Goal
+
+    private var yourGoalCard: some View {
+        YourGoalCard(
+            goal: planStore.goalSummary
+                .flatMap { $0.isGoalActive ? YourGoalPresentation(summary: $0, unit: settingsStore.unitSystem) : nil }
+                .map { $0.row(status: nextPlanStore.status) },
+            onOpenGoal: {
+                // A requested plan opens above the goal, so closing it leaves the
+                // way to choose something else or end the goal.
+                nextPlanStore.resume()
+                showYourGoal = true
+            },
+            onOpenPastPlans: { showPastPlans = true }
+        )
     }
 
     // MARK: - Week Navigation

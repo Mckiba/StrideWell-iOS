@@ -34,7 +34,7 @@ enum APIEndpoints {
     static let goalSummary       = "/plan/goal-summary"
 
     // MARK: Training cycles (plan completion)
-    static let cycles            = "/cycles"        // /cycles/:id/recap, /cycles/:id/race-result
+    static let cycles            = "/cycles"        // /cycles?status=completed, /cycles/:id/recap, /race-result, /end
     static let cyclesNext        = "/cycles/next"
     static let cyclesNextStatus  = "/cycles/next/status"
     static let cyclesNextConfirm = "/cycles/next/confirm"

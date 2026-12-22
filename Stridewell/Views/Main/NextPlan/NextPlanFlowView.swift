@@ -2,9 +2,10 @@
 //  NextPlanFlowView.swift
 //  Stridewell
 //
-//  The full-screen "What's next" flow: the race goal form, the building
-//  screen while the plan is built, and the reveal with its confirm action.
-//  Closing it mid-build is fine; reopening resumes where the build stands.
+//  The full-screen next plan flow, after a goal ends or in place of the active
+//  one: the race goal form, the building screen while the plan is built, and
+//  the reveal with its confirm action. Closing it mid-build is fine; reopening
+//  resumes where the build stands.
 //
 
 import SwiftUI
@@ -15,14 +16,19 @@ struct NextPlanFlowView: View {
     @Environment(\.planStore) private var planStore
     @Environment(\.nextPlanStore) private var store
 
+    /// The copy when "confirm" was tapped. Confirming replaces the current goal,
+    /// which would otherwise change the text while the flow closes.
+    @State private var copyAtConfirm: NextPlanFlowCopy? = nil
+
     var body: some View {
         NavigationStack {
             NextPlanFlowContent(
                 step: store.step,
+                copy: copyAtConfirm ?? .make(status: store.status, goal: planStore.goalSummary),
                 reveal: store.reveal,
                 confirmError: store.confirmError,
                 onRetry: { Task { await store.retry(apiClient: apiClient, planStore: planStore) } },
-                onConfirm: { Task { await store.confirm(apiClient: apiClient, planStore: planStore) } },
+                onConfirm: confirm,
                 onReloadReveal: { Task { await store.loadReveal(apiClient: apiClient) } }
             )
             .task(id: store.pollKey) {
@@ -33,6 +39,11 @@ struct NextPlanFlowView: View {
                 guard revealKey != nil, needsRevealLoad else { return }
                 await store.loadReveal(apiClient: apiClient)
             }
+            .task {
+                // Opened by a push before Home has loaded: the copy depends on the goal.
+                guard planStore.goalSummary == nil else { return }
+                await store.refreshGoalSummary(apiClient: apiClient, planStore: planStore)
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { store.close() }
@@ -41,6 +52,14 @@ struct NextPlanFlowView: View {
             }
         }
         .interactiveDismissDisabled(isBusy)
+    }
+
+    private func confirm() {
+        copyAtConfirm = .make(status: store.status, goal: planStore.goalSummary)
+        Task {
+            await store.confirm(apiClient: apiClient, planStore: planStore)
+            if store.confirmError != nil { copyAtConfirm = nil }
+        }
     }
 
     /// The plan the reveal shows, while the reveal is on screen.
@@ -68,14 +87,12 @@ struct NextPlanFlowView: View {
 struct NextPlanFlowContent: View {
 
     let step: NextPlanStore.Step
+    var copy: NextPlanFlowCopy = .afterGoal
     var reveal: NextPlanStore.RevealState = .loading
     var confirmError: String? = nil
     var onRetry: () -> Void = {}
     var onConfirm: () -> Void = {}
     var onReloadReveal: () -> Void = {}
-
-    private static let buildingMessage =
-        "Your coach is building your next plan from what you just accomplished. This can take a minute. You can close this screen and we'll let you know when it's ready."
 
     var body: some View {
         switch step {
@@ -83,18 +100,22 @@ struct NextPlanFlowContent: View {
             GoalScreen(mode: .nextRace)
                 .navigationBarTitleDisplayMode(.inline)
         case .building:
-            PlanBuildingContent(errorMessage: nil, title: "Building your next plan", message: Self.buildingMessage)
-                .navigationTitle("Your next plan")
+            PlanBuildingContent(errorMessage: nil, title: copy.buildingTitle, message: copy.buildingMessage)
+                .navigationTitle(copy.navigationTitle)
                 .navigationBarTitleDisplayMode(.inline)
         case .failed(let message, let retry):
-            PlanBuildingContent(errorMessage: message, title: "Building your next plan",
-                                message: Self.buildingMessage, retryTitle: retry.title, onRetry: onRetry)
-                .navigationTitle("Your next plan")
+            // A status check that failed says nothing about the build itself.
+            let isStillBuilding = retry == .poll
+            PlanBuildingContent(errorMessage: message,
+                                title: isStillBuilding ? copy.buildingTitle : copy.failedTitle,
+                                message: isStillBuilding ? copy.buildingMessage : copy.failedMessage,
+                                retryTitle: retry.title, onRetry: onRetry)
+                .navigationTitle(copy.navigationTitle)
                 .navigationBarTitleDisplayMode(.inline)
         case .reveal:
-            PlanRevealContent(screenState: revealState, confirmError: confirmError,
+            PlanRevealContent(screenState: revealState, confirmError: confirmError, closing: copy.closing,
                               onConfirm: onConfirm, onRetry: onReloadReveal)
-                .navigationTitle("Your next plan")
+                .navigationTitle(copy.navigationTitle)
                 .navigationBarTitleDisplayMode(.inline)
         }
     }
@@ -134,6 +155,39 @@ struct NextPlanFlowContent: View {
     }
 }
 
+private func duringGoal(_ status: NextPlanStatus) -> NextPlanFlowCopy {
+    .make(status: status, goal: .sampleActiveRace)
+}
+
+#Preview("During a goal: building") {
+    NavigationStack {
+        NextPlanFlowContent(step: .building, copy: duringGoal(.sampleSameRace(status: "building")))
+    }
+}
+
+#Preview("During a goal: failed") {
+    NavigationStack {
+        NextPlanFlowContent(step: .failed(message: "The build didn't finish. Try again in a moment.",
+                                          retry: .resubmit(.fitness)),
+                            copy: duringGoal(.sampleSameRace(status: "failed")))
+    }
+}
+
+#Preview("During a goal: same race") {
+    NavigationStack {
+        NextPlanFlowContent(step: .reveal, copy: duringGoal(.sampleSameRace(status: "ready")),
+                            reveal: .loaded(.sampleNextPlan))
+    }
+}
+
+#Preview("During a goal: new goal") {
+    NavigationStack {
+        NextPlanFlowContent(step: .reveal,
+                            copy: duringGoal(NextPlanStatus(status: "ready", choice: "fitness", plan_version_id: "pv")),
+                            reveal: .loaded(.sampleNextPlan))
+    }
+}
+
 extension PlanVersionResponse {
     /// First week of a plan built after a half marathon, opening with kept recovery days.
     static let sampleNextPlan = PlanVersionResponse(
@@ -141,7 +195,7 @@ extension PlanVersionResponse {
         source: .architect,
         start_date: "2026-03-10",
         horizon_days: 84,
-        phase_label: "base_building",
+        phase_label: "base",
         coaching_notes: "Your first days keep the easy recovery running from after the race. Structured training starts once your legs are fresh.",
         rationale_bullets: [
             "Builds from the 38 miles you peaked at, not from scratch",

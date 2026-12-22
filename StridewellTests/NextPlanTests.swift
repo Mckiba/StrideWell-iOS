@@ -18,6 +18,9 @@ final class NextPlanTests: XCTestCase {
     override func setUp() {
         super.setUp()
         StubURLProtocol.reset()
+        // The goal summary is kept on disk, and an active goal changes how a
+        // rejected choice is handled.
+        keep(PlanStore()).reset()
     }
 
     override func tearDown() {
@@ -327,6 +330,85 @@ final class NextPlanTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertEqual(StubURLProtocol.paths().count, requests)
         XCTAssertEqual(store.step, .building)
+    }
+
+    // MARK: - Store: Watching a Build
+
+    /// A store that knows about a running build, with the flow closed.
+    private func storeWithRunningBuild(_ client: APIClient) async -> NextPlanStore {
+        StubURLProtocol.handler = { _ in .status(200, body: Self.buildingJSON) }
+        let store = keep(NextPlanStore())
+        await store.refreshStatus(apiClient: client)
+        StubURLProtocol.reset()
+        return store
+    }
+
+    func testWatchingFollowsABuildWithoutOpeningTheFlow() async {
+        let client = makeClient()
+        for (settled, isReady) in [(Self.readyJSON, true), (Self.statusJSON("failed"), false)] {
+            let store = await storeWithRunningBuild(client)
+            XCTAssertNotNil(store.watchKey)
+
+            let statuses = ResponseSequence([Self.buildingJSON, Self.buildingJSON, settled])
+            StubURLProtocol.handler = { _ in .status(200, body: statuses.next()) }
+            await store.watchBuild(apiClient: client, planStore: keep(PlanStore()), interval: .milliseconds(10))
+            XCTAssertEqual(store.status?.isReady, isReady)
+            XCTAssertEqual(store.status?.isBuilding, false)
+            XCTAssertNil(store.watchKey)
+            XCTAssertFalse(store.isPresented)
+            XCTAssertEqual(StubURLProtocol.paths(), Array(repeating: "/cycles/next/status", count: 3))
+        }
+    }
+
+    func testWatchingKeepsGoingWhenChecksFail() async {
+        let client = makeClient()
+        let store = await storeWithRunningBuild(client)
+        StubURLProtocol.handler = { _ in
+            StubURLProtocol.paths().count <= 4 ? .failure(.notConnectedToInternet) : .status(200, body: Self.readyJSON)
+        }
+        await store.watchBuild(apiClient: client, planStore: keep(PlanStore()), interval: .milliseconds(5))
+        XCTAssertEqual(store.status?.isReady, true)
+        XCTAssertEqual(StubURLProtocol.paths().count, 5)
+    }
+
+    func testWatchingLeavesTheBuildToTheOpenFlow() async throws {
+        let client = makeClient()
+        let planStore = keep(PlanStore())
+        let store = await storeWithRunningBuild(client)
+        StubURLProtocol.handler = { _ in .status(200, body: Self.buildingJSON) }
+
+        XCTAssertTrue(store.resume())
+        XCTAssertNil(store.watchKey, "the building screen checks it")
+        await store.watchBuild(apiClient: client, planStore: planStore, interval: .milliseconds(10))
+        XCTAssertEqual(StubURLProtocol.paths(), [])
+
+        store.close()
+        XCTAssertNotNil(store.watchKey)
+
+        // Leaving the tab cancels the task.
+        let watching = Task { await store.watchBuild(apiClient: client, planStore: planStore, interval: .milliseconds(10)) }
+        try await waitUntil { StubURLProtocol.paths().count >= 2 }
+        watching.cancel()
+        await watching.value
+        let requests = StubURLProtocol.paths().count
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(StubURLProtocol.paths().count, requests)
+        XCTAssertEqual(store.status?.isBuilding, true)
+    }
+
+    func testWatchingReloadsTheGoalWhenThePlanWasConfirmedElsewhere() async {
+        let client = makeClient()
+        let planStore = keep(PlanStore())
+        let store = await storeWithRunningBuild(client)
+        StubURLProtocol.handler = { request in
+            request.url?.path == "/plan/goal-summary"
+                ? .status(200, body: Self.goalSummaryJSON(kind: "goal"))
+                : .status(200, body: Self.statusJSON("confirmed"))
+        }
+        await store.watchBuild(apiClient: client, planStore: planStore, interval: .milliseconds(10))
+        XCTAssertEqual(store.status?.status, "confirmed")
+        XCTAssertEqual(planStore.goalSummary?.isGoalActive, true)
+        XCTAssertNil(store.confirmedPlanVersionId, "the athlete stays on the Plan tab")
     }
 
     // MARK: - Store: Errors

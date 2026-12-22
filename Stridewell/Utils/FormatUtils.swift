@@ -65,6 +65,21 @@ enum FormatUtils {
         }
     }
 
+    /// A distance total without needless decimals, for rows and headlines:
+    /// `"148 mi"`, `"1,204 km"`. Under 10 it keeps one decimal: `"6.2 mi"`.
+    static func shortDistance(_ metres: Double, unit: UnitSystem = .metric) -> String {
+        "\(shortDistanceNumber(metres, unit: unit)) \(unit == .metric ? "km" : "mi")"
+    }
+
+    /// The number in `shortDistance`: `"148"`, `"1,204"`, `"6.2"`, `"5"`.
+    static func shortDistanceNumber(_ metres: Double, unit: UnitSystem = .metric) -> String {
+        let value = distanceValue(metres, unit: unit)
+        let tenths = (value * 10).rounded() / 10
+        let keepsDecimal = tenths < 10 && tenths != tenths.rounded()
+        return (keepsDecimal ? tenths : value.rounded())
+            .formatted(.number.precision(.fractionLength(keepsDecimal ? 1 : 0)).locale(Locale(identifier: "en_US")))
+    }
+
     /// Full unit name shown under a large distance value: "Kilometers" or "Miles".
     static func distanceUnitName(_ unit: UnitSystem) -> String {
         switch unit {
