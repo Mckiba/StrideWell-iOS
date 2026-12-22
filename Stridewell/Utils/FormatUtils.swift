@@ -19,6 +19,27 @@ enum UnitSystem: String {
 /// All methods are stateless and side-effect free.
 enum FormatUtils {
 
+    // MARK: - Phase
+
+    /// Display name of a plan phase: `"base" → "Base building"`. A label without
+    /// a name of its own is tidied up: `"race_week" → "Race week"`. Nil when
+    /// there is none.
+    static func phaseName(_ label: String?) -> String? {
+        guard let label = label?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else { return nil }
+        switch label.lowercased() {
+        case "base":              return "Base building"
+        case "build":             return "Build phase"
+        case "peak":              return "Peak phase"
+        case "taper":             return "Taper"
+        case "return_to_running": return "Return to running"
+        case "general_fitness":   return "General fitness"
+        case "recovery":          return "Recovery"
+        default:
+            let words = label.replacingOccurrences(of: "_", with: " ")
+            return words.prefix(1).uppercased() + words.dropFirst()
+        }
+    }
+
     // MARK: - Distance
 
     /// Converts metres to a display string in the given unit system.

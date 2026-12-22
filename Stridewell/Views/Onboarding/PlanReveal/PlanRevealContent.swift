@@ -76,13 +76,14 @@ struct PlanRevealContent: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
 
-                if let notes = plan.coaching_notes {
-                    coachCard(notes, phaseLabel: plan.phase_label)
+                let phase = FormatUtils.phaseName(plan.phase_label)
+                if let notes = plan.coaching_notes, !notes.isEmpty {
+                    coachCard(notes, phase: phase)
                         .padding(.horizontal, 16)
                         .padding(.top, 20)
                         .padding(.bottom, 16)
-                } else if let label = plan.phase_label {
-                    phaseBadge(label)
+                } else if let phase {
+                    phaseTitle(phase)
                         .padding(.horizontal, 16)
                         .padding(.top, 20)
                         .padding(.bottom, 12)
@@ -141,10 +142,10 @@ struct PlanRevealContent: View {
 
     // MARK: - Sub-views
 
-    private func coachCard(_ notes: String, phaseLabel: String?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let label = phaseLabel {
-                phaseBadge(label)
+    private func coachCard(_ notes: String, phase: String?) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            if let phase {
+                phaseTitle(phase)
             }
             Text(notes)
                 .font(.subheadline)
@@ -156,14 +157,11 @@ struct PlanRevealContent: View {
         .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 
-    private func phaseBadge(_ label: String) -> some View {
-        Text(label.replacingOccurrences(of: "_", with: " ").capitalized)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(Color.accentColor.opacity(0.15))
-            .foregroundStyle(Color.accentColor)
-            .clipShape(Capsule())
+    private func phaseTitle(_ phase: String) -> some View {
+        Text(phase)
+            .font(.cardTitle)
+            .foregroundStyle(AppColor.textPrimary)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func rationaleSection(_ bullets: [String]) -> some View {

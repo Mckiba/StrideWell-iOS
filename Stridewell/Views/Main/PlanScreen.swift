@@ -107,13 +107,14 @@ struct PlanScreen: View {
                 planChangeBannerSection
                 weekNavigator
                 WeekOverviewCard(
+                    phaseLabel: displayedWeek?.phase_label,
                     days: displayedWeek?.days ?? [],
                     weekRuns: weekRuns,
                     monday: selectedMonday,
                     unit: settingsStore.unitSystem
                 )
                 weekDaysList
-                metadataSection
+                coachingNotesSection
                 weeklySummaryLink
             }
             .padding(.horizontal, Spacing.md)
@@ -249,29 +250,15 @@ struct PlanScreen: View {
         }
     }
 
-    // MARK: - Metadata (phase label, coaching notes)
+    // MARK: - Coaching Notes
 
     @ViewBuilder
-    private var metadataSection: some View {
-        if let week = displayedWeek,
-           (week.phase_label != nil || week.coaching_notes != nil) {
+    private var coachingNotesSection: some View {
+        if let notes = displayedWeek?.coaching_notes, !notes.isEmpty {
             CardView {
-                VStack(alignment: .leading, spacing: Spacing.sm) {
-                    if let label = week.phase_label {
-                        Text(label.replacingOccurrences(of: "_", with: " ").capitalized)
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 4)
-                            .background(Color.accentColor.opacity(0.15))
-                            .foregroundStyle(Color.accentColor)
-                            .clipShape(Capsule())
-                    }
-                    if let notes = week.coaching_notes {
-                        Text(notes)
-                            .font(.cardBody)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                Text(notes)
+                    .font(.cardBody)
+                    .foregroundStyle(.secondary)
             }
         }
     }

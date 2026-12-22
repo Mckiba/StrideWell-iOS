@@ -12,12 +12,18 @@ import SwiftUI
 
 struct WeekOverviewCard: View {
 
+    /// The week's training phase, shown as the title.
+    var phaseLabel: String? = nil
     let days: [PlanDay]
     let weekRuns: [Run]
     let monday: Date
     let unit: UnitSystem
 
     // MARK: - Computed
+
+    var title: String {
+        FormatUtils.phaseName(phaseLabel) ?? "Overview"
+    }
 
     private var workoutDays: [PlanDay] {
         days.filter { $0.workout.type != .rest }
@@ -65,7 +71,7 @@ struct WeekOverviewCard: View {
 
     private var headerRow: some View {
         HStack {
-            Text("Overview")
+            Text(title)
                 .font(.cardTitle)
             Spacer()
             Text(DateUtils.weekRangeLabel(monday: monday))
@@ -141,7 +147,7 @@ struct WeekOverviewCard: View {
         .padding()
 }
 
-#Preview("With completions") {
+#Preview("With a phase") {
     let monday = DateUtils.mondayOfWeek(containing: Date())
 
     let days: [PlanDay] = [
@@ -169,6 +175,10 @@ struct WeekOverviewCard: View {
                            distance_m: 8_200, duration_s: 2_600,
                            avg_pace_s_per_km: 317, elevation_gain_m: 45, route: nil)
 
-    WeekOverviewCard(days: days, weekRuns: [completedRun], monday: monday, unit: .imperial)
-        .padding()
+    VStack(spacing: Spacing.md) {
+        WeekOverviewCard(phaseLabel: "base", days: days, weekRuns: [completedRun], monday: monday, unit: .imperial)
+        WeekOverviewCard(phaseLabel: "return_to_running", days: days, weekRuns: [], monday: monday, unit: .imperial)
+            .dynamicTypeSize(.accessibility2)
+    }
+    .padding()
 }
