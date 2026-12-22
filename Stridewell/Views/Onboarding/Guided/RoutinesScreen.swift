@@ -61,9 +61,9 @@ struct RoutinesScreen: View {
                         }
                     }
                 }
-                .onChange(of: model.confirmedFields) { _, fields in
-                    onboardingStore.applyConfirmedFields(fields)
-                    if OnboardingFlow.isSatisfied(.routines, confirmed: fields) {
+                .onChange(of: model.completedTurns) {
+                    onboardingStore.applyConfirmedFields(model.confirmedFields)
+                    if OnboardingFlow.isSatisfied(.routines, confirmed: model.confirmedFields) {
                         coordinator.advance(using: onboardingStore, planBuilding: model.planBuilding)
                     }
                 }

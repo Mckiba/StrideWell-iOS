@@ -95,4 +95,12 @@ enum OnboardingFlow {
         let confirmedSet = Set(confirmed)
         return requiredFields(for: screen).allSatisfy { confirmedSet.contains($0) }
     }
+
+    /// Whether the goal screen can move on. A race also waits for its details: set or
+    /// skipped with the buttons, or given to the coach in chat.
+    static func isGoalReady(confirmed: [String], isRace: Bool, raceHandled: Bool) -> Bool {
+        guard isSatisfied(.goal, confirmed: confirmed) else { return false }
+        guard isRace, !raceHandled else { return true }
+        return confirmed.contains("goal_race_date") && confirmed.contains("goal_race_distance_m")
+    }
 }

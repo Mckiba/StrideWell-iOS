@@ -78,9 +78,9 @@ struct GoalScreen: View {
                         if selectedGoal == "race" { raceDetail }
                     }
                 }
-                .onChange(of: model.confirmedFields) { _, fields in
-                    onboardingStore.applyConfirmedFields(fields)
-                    advanceIfReady(fields)
+                .onChange(of: model.completedTurns) {
+                    onboardingStore.applyConfirmedFields(model.confirmedFields)
+                    advanceIfReady(model.confirmedFields)
                 }
                 .onChange(of: model.planBuilding) { _, building in
                     if building { coordinator.advance(using: onboardingStore, planBuilding: true) }
@@ -151,11 +151,9 @@ struct GoalScreen: View {
         await model?.send("My goal is to run a race.", structured: StructuredFields(goal_type: "race"))
     }
 
-    /// Advance once goal_type is confirmed — but for a race, wait until race details
-    /// are handled (set or explicitly skipped) so the detail row isn't bypassed.
     private func advanceIfReady(_ fields: [String]) {
-        guard OnboardingFlow.isSatisfied(.goal, confirmed: fields) else { return }
-        guard raceHandled || selectedGoal != "race" else { return }
+        guard OnboardingFlow.isGoalReady(confirmed: fields, isRace: selectedGoal == "race",
+                                         raceHandled: raceHandled) else { return }
         coordinator.advance(using: onboardingStore, planBuilding: model?.planBuilding ?? false)
     }
 }

@@ -41,9 +41,9 @@ struct ManualBaselineScreen: View {
                         }
                     }
                 }
-                .onChange(of: model.confirmedFields) { _, fields in
-                    onboardingStore.applyConfirmedFields(fields)
-                    if OnboardingFlow.isSatisfied(.manualBaseline, confirmed: fields) {
+                .onChange(of: model.completedTurns) {
+                    onboardingStore.applyConfirmedFields(model.confirmedFields)
+                    if OnboardingFlow.isSatisfied(.manualBaseline, confirmed: model.confirmedFields) {
                         coordinator.advance(using: onboardingStore, planBuilding: model.planBuilding)
                     }
                 }
