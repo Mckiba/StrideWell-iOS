@@ -38,9 +38,9 @@ struct SpeedworkScreen: View {
                         }
                     }
                 }
-                .onChange(of: model.confirmedFields) { _, fields in
-                    onboardingStore.applyConfirmedFields(fields)
-                    if OnboardingFlow.isSatisfied(.speedwork, confirmed: fields) {
+                .onChange(of: model.completedTurns) {
+                    onboardingStore.applyConfirmedFields(model.confirmedFields)
+                    if OnboardingFlow.isSatisfied(.speedwork, confirmed: model.confirmedFields) {
                         coordinator.advance(using: onboardingStore, planBuilding: model.planBuilding)
                     }
                 }

@@ -24,6 +24,9 @@ final class IntakeChatModel {
     private(set) var messages: [InterviewMessage] = []
     private(set) var phase: Phase = .loading
     private(set) var confirmedFields: [String] = []
+    /// Replies received. Screens check whether to move on after each one, because an
+    /// answer to a field that was already confirmed leaves `confirmedFields` unchanged.
+    private(set) var completedTurns = 0
     private(set) var planBuilding = false
 
     /// The screen's topic, sent with every turn.
@@ -112,6 +115,7 @@ final class IntakeChatModel {
             } else {
                 phase = .active
             }
+            completedTurns += 1
         case .failure(_, let message):
             phase = .error(message)
         }

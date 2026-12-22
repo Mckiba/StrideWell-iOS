@@ -37,9 +37,9 @@ struct LessonsScreen: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .onChange(of: model.confirmedFields) { _, fields in
-                    onboardingStore.applyConfirmedFields(fields)
-                    if OnboardingFlow.isSatisfied(.lessons, confirmed: fields) {
+                .onChange(of: model.completedTurns) {
+                    onboardingStore.applyConfirmedFields(model.confirmedFields)
+                    if OnboardingFlow.isSatisfied(.lessons, confirmed: model.confirmedFields) {
                         coordinator.advance(using: onboardingStore, planBuilding: model.planBuilding)
                     }
                 }

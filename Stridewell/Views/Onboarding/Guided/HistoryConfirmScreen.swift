@@ -32,9 +32,9 @@ struct HistoryConfirmScreen: View {
                         HistorySummaryCard(summary: summary)
                     }
                 }
-                .onChange(of: model.confirmedFields) { _, fields in
-                    onboardingStore.applyConfirmedFields(fields)
-                    if OnboardingFlow.isSatisfied(.historyConfirm, confirmed: fields) {
+                .onChange(of: model.completedTurns) {
+                    onboardingStore.applyConfirmedFields(model.confirmedFields)
+                    if OnboardingFlow.isSatisfied(.historyConfirm, confirmed: model.confirmedFields) {
                         coordinator.advance(using: onboardingStore, planBuilding: model.planBuilding)
                     }
                 }
