@@ -83,16 +83,27 @@ struct RaceResultCard: View {
                     }
                 }
                 Divider()
-                HStack(alignment: .top) {
-                    let stats = [
-                        race.distance.map { ($0, "Distance") },
-                        race.avgPace.map { ($0, "Avg pace") },
-                        race.goalTime.map { ($0, "Goal time") },
-                    ].compactMap { $0 }
-                    ForEach(stats.indices, id: \.self) { index in
-                        if index > 0 { Spacer(minLength: Spacing.sm) }
-                        RecapStat(value: stats[index].0, label: stats[index].1)
-                    }
+                raceStats([
+                    race.distance.map { ($0, "Distance") },
+                    race.avgPace.map { ($0, "Avg pace") },
+                    race.goalTime.map { ($0, "Goal time") },
+                ].compactMap { $0 })
+            }
+        }
+    }
+
+    /// Side by side, or one per line when large text doesn't leave room.
+    private func raceStats(_ stats: [(value: String, label: String)]) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(stats.indices, id: \.self) { index in
+                    if index > 0 { Spacer(minLength: Spacing.sm) }
+                    RecapStat(value: stats[index].value, label: stats[index].label)
+                }
+            }
+            VStack(spacing: Spacing.sm + 2) {
+                ForEach(stats.indices, id: \.self) { index in
+                    RecapDetailRow(label: stats[index].label, value: stats[index].value)
                 }
             }
         }

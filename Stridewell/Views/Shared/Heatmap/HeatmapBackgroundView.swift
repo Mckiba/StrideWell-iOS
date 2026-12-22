@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// Renders the user's personal run heatmap as a full-screen background layer.
-/// Falls back to a dark gradient for new users or on any error — never shows error UI.
+/// Falls back to a gradient for new users or on any error — never shows error UI.
 ///
 /// Reads a shared HeatmapViewModel from the environment (injected at app startup).
 /// All screens share the same instance so the rendered image is never re-generated
-/// on tab switches — eliminating the black flash when navigating between tabs.
+/// on tab switches — eliminating the flash when navigating between tabs.
 struct HeatmapBackgroundView: View {
 
     @Environment(\.apiClient) private var apiClient
@@ -24,10 +24,19 @@ struct HeatmapBackgroundView: View {
     /// Maps the current SwiftUI color scheme to UIKit for the snapshot renderer.
     private var uiStyle: UIUserInterfaceStyle { colorScheme == .dark ? .dark : .light }
 
+    /// Shown until the heatmap is ready.
+    private var placeholder: Color { colorScheme == .dark ? .black : AppColor.surfaceElevated }
+
+    private var fallbackColors: [Color] {
+        colorScheme == .dark
+            ? [Color(hex: "#0D1117"), Color(hex: "#1A1F2E")]
+            : [Color(hex: "#F7F9FC"), Color(hex: "#E6ECF4")]
+    }
+
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Color.black.ignoresSafeArea()
+                placeholder.ignoresSafeArea()
 
                 if let viewModel {
                     contentView(for: viewModel.state)
@@ -97,7 +106,7 @@ struct HeatmapBackgroundView: View {
     private func contentView(for state: HeatmapState) -> some View {
         switch state {
         case .idle, .loading:
-            Color.black.ignoresSafeArea()
+            placeholder.ignoresSafeArea()
 
         case .ready(let image):
             Image(uiImage: image)
@@ -111,7 +120,7 @@ struct HeatmapBackgroundView: View {
 
         case .insufficient, .error:
             LinearGradient(
-                colors: [Color(hex: "#0D1117"), Color(hex: "#1A1F2E")],
+                colors: fallbackColors,
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )

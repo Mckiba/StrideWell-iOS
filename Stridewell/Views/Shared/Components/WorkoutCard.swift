@@ -64,13 +64,7 @@ struct WorkoutCard: View {
             }
 
             if !isRest {
-                HStack(spacing: Spacing.lg) {
-                    CardStat(label: "DISTANCE",    value: distanceValue, color: textColor)
-                    Spacer()
-                    CardStat(label: "TIME",        value: timeValue, color: textColor)
-                    Spacer()
-                    CardStat(label: "TARGET PACE", value: paceValue, color: textColor)
-                }
+                CardStatRow(stats: plannedStats, color: textColor)
             }
 
             if let notes = notesLine {
@@ -99,13 +93,7 @@ struct WorkoutCard: View {
                             .foregroundStyle(AppColor.textPrimary)
                     }
 
-                    HStack(spacing: Spacing.lg) {
-                        CardStat(label: "DISTANCE",    value: distanceValue)
-                        Spacer()
-                        CardStat(label: "TIME",        value: timeValue)
-                        Spacer()
-                        CardStat(label: "TARGET PACE", value: paceValue)
-                    }
+                    CardStatRow(stats: plannedStats)
 
                     if let notes = notesLine {
                         Text(notes)
@@ -123,13 +111,11 @@ struct WorkoutCard: View {
             
           
             // Actual run stats — what the athlete did
-            HStack(spacing: Spacing.lg) {
-                CardStat(label: "DISTANCE", value: actualDistance(run))
-                Spacer()
-                CardStat(label: "TIME",     value: actualTime(run))
-                Spacer()
-                CardStat(label: "AVG PACE", value: actualPace(run))
-            }
+            CardStatRow(stats: [
+                ("DISTANCE", actualDistance(run)),
+                ("TIME", actualTime(run)),
+                ("AVG PACE", actualPace(run)),
+            ])
         }
     }
 
@@ -158,6 +144,10 @@ struct WorkoutCard: View {
     }
 
     // MARK: - Planned-side computed values
+
+    private var plannedStats: [(label: String, value: String)] {
+        [("DISTANCE", distanceValue), ("TIME", timeValue), ("TARGET PACE", paceValue)]
+    }
 
     private var distanceValue: String {
         guard let d = day.workout.target_distance_m else { return "-" }
