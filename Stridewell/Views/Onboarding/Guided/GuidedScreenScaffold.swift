@@ -50,12 +50,7 @@ struct GuidedScreenScaffold<Inputs: View>: View {
                 // Title pinned to the top, independent of the sheet, so the sheet can
                 // grow without pushing the title (and itself) off the bottom edge.
                 VStack(alignment: .center, spacing: 0) {
-                    Text(title)
-                        .font(.system(size: 50, weight: .bold))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, Spacing.lg)
-//                        .padding(.top, Spacing.lg)
+                    OnboardingTitle(text: title)
 
                     Spacer(minLength: 0)
                 }
