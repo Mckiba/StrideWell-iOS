@@ -352,11 +352,7 @@ private struct NextRaceForm: View {
                 OnboardingBackground(image: "goal")
 
                 VStack(spacing: 0) {
-                    Text(isSameRace ? "Your Race" : "Your Next Race")
-                        .font(.system(size: 50, weight: .bold))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, Spacing.lg)
+                    OnboardingTitle(text: isSameRace ? "Your Race" : "Your Next Race")
                     Spacer(minLength: 0)
                 }
 

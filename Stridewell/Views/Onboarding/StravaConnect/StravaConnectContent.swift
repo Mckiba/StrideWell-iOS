@@ -45,12 +45,7 @@ struct StravaConnectContent: View {
 
             VStack(alignment: .center, spacing: 0) {
 
-                Text("You, in Context")
-                    .font(.system(size: 50, weight: .bold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, Spacing.lg)
-                    .padding(.top, Spacing.lg)
+                OnboardingTitle(text: "You, in Context", topPadding: Spacing.lg)
 
                 Spacer()
 
@@ -131,11 +126,13 @@ struct StravaConnectContent: View {
                                     .foregroundStyle(.white)
                                 
                                 Text("You.")
-                                    .font(.inter(size: 20, weight: .bold)  )
+                                    .font(.inter(size: 20, weight: .bold))
+                                    .foregroundStyle(.white)
                             }
                             
                             Text("Together.")
-                                .font(.inter(size: 32, weight: .bold)  )
+                                .font(.inter(size: 32, weight: .bold))
+                                .foregroundStyle(.white)
                             
                             Text("Connect your Strava to help us build a plan tailored to your history and goals")
                                 .foregroundStyle(.white)
