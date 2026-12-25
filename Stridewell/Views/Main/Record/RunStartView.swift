@@ -46,7 +46,7 @@ struct RunStartView: View {
             case .notAsked:
                 RunLocationAskView { recorder.sensors.askForLocation() }
             case .off:
-                RunLocationOffView(onOpenSettings: openSettings, onNotNow: onClose)
+                RunLocationOffView(onOpenSettings: openSettings, onNotNow: workout == nil ? nil : onClose)
             case .approximate:
                 RunPreciseOffView(
                     onTurnOn: { Task { await recorder.askForPreciseLocation() } },

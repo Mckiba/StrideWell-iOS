@@ -135,7 +135,8 @@ struct RunMotionAskView: View {
 
 struct RunLocationOffView: View {
     let onOpenSettings: () -> Void
-    let onNotNow: () -> Void
+    /// Nil on the Workout tab, where there is nothing to go back to.
+    let onNotNow: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -162,7 +163,9 @@ struct RunLocationOffView: View {
             Spacer(minLength: 24)
             VStack(spacing: 10) {
                 Button("Open Settings", action: onOpenSettings).buttonStyle(RecordPillStyle())
-                Button("Not Now", action: onNotNow).buttonStyle(RecordPillStyle(kind: .grey))
+                if let onNotNow {
+                    Button("Not Now", action: onNotNow).buttonStyle(RecordPillStyle(kind: .grey))
+                }
             }
         }
         .foregroundStyle(.white)
