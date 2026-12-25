@@ -12,6 +12,22 @@ struct ActivityCard: View {
 
     let run: Run
 
+    var body: some View {
+        ActivityCardContent(run: run)
+            .background(AppColor.cardSurface)
+            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.md))
+            // Only plan-linked runs get the accent stroke. Historical runs,
+            // cross-training, and anything outside the active plan render plain.
+//            .modifier(PlanLinkedStrokeModifier(isPlanLinked: run.plan_day_date != nil))
+            .shadow(color: .black.opacity(0.10), radius: 8, x: 0, y: 2)
+    }
+}
+
+/// The card without its surface, shared with WaitingRunCard.
+struct ActivityCardContent: View {
+
+    let run: Run
+
     @Environment(\.settingsStore) private var settingsStore
 
     var body: some View {
@@ -28,12 +44,6 @@ struct ActivityCard: View {
         }
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.xs)
-        .background(AppColor.cardSurface)
-        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.md))
-        // Only plan-linked runs get the accent stroke. Historical runs,
-        // cross-training, and anything outside the active plan render plain.
-//        .modifier(PlanLinkedStrokeModifier(isPlanLinked: run.plan_day_date != nil))
-        .shadow(color: .black.opacity(0.10), radius: 8, x: 0, y: 2)
     }
 
     private var timestampRow: some View {

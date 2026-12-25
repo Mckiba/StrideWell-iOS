@@ -19,6 +19,29 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    // MARK: - Orientation
+
+    /// True while a run is recorded, so a swinging arm doesn't turn the screen.
+    static var isPortraitOnly = false {
+        didSet {
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                var controller = scene.keyWindow?.rootViewController
+                while let current = controller {
+                    current.setNeedsUpdateOfSupportedInterfaceOrientations()
+                    controller = current.presentedViewController
+                }
+            }
+        }
+    }
+
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        if UIDevice.current.userInterfaceIdiom == .pad { return .all }
+        return Self.isPortraitOnly ? .portrait : .allButUpsideDown
+    }
+
     // MARK: - Google Sign-In URL Handling
 
     func application(

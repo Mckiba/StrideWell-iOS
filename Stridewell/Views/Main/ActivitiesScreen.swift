@@ -17,6 +17,7 @@ struct ActivitiesScreen: View {
     @Environment(\.weatherStore) private var weatherStore
     @Environment(\.connectivityStore) private var connectivityStore
     @Environment(\.settingsStore) private var settingsStore
+    @Environment(\.recordRunStore) private var recordRunStore
 
     @State private var selectedRun: Run? = nil
 
@@ -37,6 +38,13 @@ struct ActivitiesScreen: View {
         .task(id: store.selectionKey) {
             await store.load(apiClient: apiClient)
         }
+        .onChange(of: recordRunStore.uploads.uploadCount) {
+            Task { await store.load(apiClient: apiClient, force: true) }
+        }
+    }
+
+    private var waitingRuns: [PendingRun] {
+        recordRunStore.uploads.runs(for: authStore.userId)
     }
 
     // MARK: - Content Layer
@@ -47,6 +55,9 @@ struct ActivitiesScreen: View {
             case .loading:
                 ActivitiesOverviewSkeleton()
 
+            case .empty where !waitingRuns.isEmpty:
+                ScrollView { waitingList.padding(Spacing.md) }
+
             case .empty:
                 EmptyStateView(
                     title: "No activities yet",
@@ -54,8 +65,12 @@ struct ActivitiesScreen: View {
                 )
 
             case .error(let message):
-                ErrorStateView(message: message) {
-                    Task { await store.load(apiClient: apiClient, force: true) }
+                VStack(spacing: Spacing.lg) {
+                    waitingList
+                        .padding([.horizontal, .top], Spacing.md)
+                    ErrorStateView(message: message) {
+                        Task { await store.load(apiClient: apiClient, force: true) }
+                    }
                 }
 
             case .loaded:
@@ -95,6 +110,7 @@ struct ActivitiesScreen: View {
                     .opacity(store.isLoadingSummary ? 0.5 : 1)
                 }
 
+                waitingList
                 activityList
             }
             .padding(.horizontal, Spacing.md)
@@ -151,6 +167,22 @@ struct ActivitiesScreen: View {
             Text(FormatUtils.distanceUnitName(unit))
                 .font(.activityHeroUnit)
                 .foregroundStyle(AppColor.textPrimary)
+        }
+    }
+
+    // MARK: - Waiting Runs
+
+    @ViewBuilder
+    private var waitingList: some View {
+        if !waitingRuns.isEmpty {
+            VStack(alignment: .leading, spacing: Spacing.lg) {
+                Text("Not uploaded yet")
+                    .font(.activitySectionTitle)
+                    .foregroundStyle(AppColor.textSecondary)
+                ForEach(waitingRuns) { run in
+                    WaitingRunCard(run: run) { recordRunStore.uploads.remove(run.id) }
+                }
+            }
         }
     }
 

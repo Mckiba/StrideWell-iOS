@@ -17,6 +17,7 @@ struct AllActivitiesScreen: View {
     @Environment(\.authStore) private var authStore
     @Environment(\.weatherStore) private var weatherStore
     @Environment(\.connectivityStore) private var connectivityStore
+    @Environment(\.recordRunStore) private var recordRunStore
 
     @State private var searchText = ""
     @State private var selectedDate: Date? = nil
@@ -64,6 +65,9 @@ struct AllActivitiesScreen: View {
                 guard !Task.isCancelled else { return }
                 await activitiesStore.refresh(search: newValue, date: selectedDate, apiClient: apiClient)
             }
+        }
+        .onChange(of: recordRunStore.uploads.uploadCount) {
+            Task { await activitiesStore.refresh(search: searchText, date: selectedDate, apiClient: apiClient) }
         }
         .onChange(of: selectedDate) { _, newDate in
             Task { await activitiesStore.refresh(search: searchText, date: newDate, apiClient: apiClient) }

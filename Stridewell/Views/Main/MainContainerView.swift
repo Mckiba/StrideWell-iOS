@@ -2,9 +2,11 @@
 //  MainContainerView.swift
 //  Stridewell
 //
-//  TabView with Home | Plan | Chat | Activities | Settings, plus a Search tab
-//  that holds the full searchable activity list.
-//  Each tab wraps its content in a NavigationStack for scoped push navigation.
+//  TabView with Home | Plan | Chat | Activities | Settings | Record, plus a
+//  Search tab that holds the full searchable activity list. Tabs that don't fit
+//  the bar are listed under More.
+//  Each tab wraps its content in a NavigationStack for scoped push navigation,
+//  except Record, which pushes nothing.
 //  Selection binding enables deep link routing from push notifications.
 //
 
@@ -16,6 +18,8 @@ struct MainContainerView: View {
     @Environment(\.weatherStore) private var weatherStore
     @Environment(\.nextPlanStore) private var nextPlanStore
     @Environment(\.apiClient) private var apiClient
+    @Environment(\.authStore) private var authStore
+    @Environment(\.recordRunStore) private var recordRunStore
 
     @State private var selectedTab: MainTab = .home
     private let stormTabs: Set<MainTab> = [.home, .activities, .settings, .search]
@@ -23,7 +27,7 @@ struct MainContainerView: View {
     // MARK: - Tab
 
     enum MainTab: Hashable {
-        case home, plan, chat, activities, settings, search
+        case home, plan, chat, activities, settings, record, search
     }
 
     /// Tab label that renders the symbol exactly as named. TabView otherwise
@@ -37,6 +41,7 @@ struct MainContainerView: View {
 
     var body: some View {
         @Bindable var nextPlanStore = nextPlanStore
+        @Bindable var recordRunStore = recordRunStore
         ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {
                     Tab(value: MainTab.home) {
@@ -77,6 +82,12 @@ struct MainContainerView: View {
                         }
                     } label: {
                         tabLabel("Settings", systemImage: "gearshape")
+                    }
+
+                    Tab(value: MainTab.record) {
+                        RecordScreen()
+                    } label: {
+                        tabLabel("Record", systemImage: "record.circle")
                     }
 
                     Tab(value: MainTab.search, role: .search) {
@@ -150,6 +161,13 @@ struct MainContainerView: View {
                 .ignoresSafeArea(.container, edges: .bottom)
                 .allowsHitTesting(false)
             }
+        }
+        .fullScreenCover(isPresented: $recordRunStore.isPresented) {
+            RecordRunView()
+        }
+        .task {
+            // The app may have been closed in the middle of a run.
+            recordRunStore.recover(userId: authStore.userId)
         }
     }
 }

@@ -88,6 +88,13 @@ enum FormatUtils {
         }
     }
 
+    /// Body weight to the nearest whole unit: `70 → "70 kg"`, `70 → "154 lb"`.
+    static func weight(_ kg: Double, unit: UnitSystem = .metric) -> String {
+        unit == .metric ? String(format: "%.0f kg", kg) : String(format: "%.0f lb", kg / kgPerPound)
+    }
+
+    static let kgPerPound = 0.45359237
+
     // MARK: - Pace
 
     /// Converts seconds-per-kilometre to a pace string in the given unit system.

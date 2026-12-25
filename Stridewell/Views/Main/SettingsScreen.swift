@@ -12,10 +12,12 @@ struct SettingsScreen: View {
     @Environment(\.settingsStore) private var settingsStore
     @Environment(\.weatherStore) private var weatherStore
     @Environment(\.homeCardsStore) private var homeCardsStore
+    @Environment(\.recordRunStore) private var recordRunStore
 
     @State private var showDisconnectAlert = false
     @State private var showDeleteStep1 = false
     @State private var showDeleteStep2 = false
+    @State private var showSignOutAlert = false
 
     var body: some View {
         ZStack {
@@ -54,6 +56,12 @@ struct SettingsScreen: View {
         } message: {
             Text("Your run data will remain, but new activities won't sync.")
         }
+        .alert("You have a run that hasn't uploaded", isPresented: $showSignOutAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Sign Out", role: .destructive) { settingsStore.signOut(authStore: authStore) }
+        } message: {
+            Text("It stays on this phone and uploads the next time you sign in.")
+        }
         .alert("Delete Account?", isPresented: $showDeleteStep1) {
             Button("Cancel", role: .cancel) {}
             Button("Delete My Account", role: .destructive) { showDeleteStep2 = true }
@@ -64,8 +72,10 @@ struct SettingsScreen: View {
             Button("Cancel", role: .cancel) {}
             Button("Permanently Delete", role: .destructive) {
                 Task {
+                    let userId = authStore.userId
                     let success = await settingsStore.executeDeleteAccount(apiClient: apiClient)
                     if success {
+                        recordRunStore.uploads.removeAll(for: userId)
                         settingsStore.signOut(authStore: authStore)
                     }
                 }
@@ -107,6 +117,14 @@ struct SettingsScreen: View {
                 get: { settingsStore.appTheme },
                 set: { settingsStore.appTheme = $0 }
             ),
+            estimatesCalories: Binding(
+                get: { settingsStore.estimatesCalories },
+                set: { settingsStore.estimatesCalories = $0 }
+            ),
+            weightKg: Binding(
+                get: { settingsStore.weightKg },
+                set: { settingsStore.weightKg = $0 }
+            ),
             weatherPreview: Binding(
                 get: { weatherStore.debugCondition },
                 set: { weatherStore.debugCondition = $0 }
@@ -119,7 +137,12 @@ struct SettingsScreen: View {
             isSigningOut: false,
             deleteState: settingsStore.deleteState,
             onSignOut: {
-                settingsStore.signOut(authStore: authStore)
+                let waiting = recordRunStore.uploads.runs(for: authStore.userId)
+                if waiting.contains(where: { $0.rejection == nil }) {
+                    showSignOutAlert = true
+                } else {
+                    settingsStore.signOut(authStore: authStore)
+                }
             },
             onDeleteAccount: { showDeleteStep1 = true }
         )

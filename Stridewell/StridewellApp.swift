@@ -28,6 +28,7 @@ extension EnvironmentValues {
     @Entry var connectivityStore: ConnectivityStore = EnvironmentDefaults.connectivityStore
     @Entry var homeCardsStore: HomeCardsStore = EnvironmentDefaults.homeCardsStore
     @Entry var nextPlanStore: NextPlanStore = EnvironmentDefaults.nextPlanStore
+    @Entry var recordRunStore: RecordRunStore = EnvironmentDefaults.recordRunStore
 }
 
 /// Built once. SwiftUI reads a key's default each time `.environment(_:_:)` sets that key,
@@ -49,6 +50,7 @@ private enum EnvironmentDefaults {
     static let connectivityStore = ConnectivityStore()
     static let homeCardsStore = HomeCardsStore()
     static let nextPlanStore = NextPlanStore()
+    static let recordRunStore = RecordRunStore(recorder: RunRecorder(sensors: NoSensors()), uploads: RunUploadStore())
 }
 
 // MARK: - Password Reset State
@@ -109,6 +111,7 @@ struct StridewellApp: App {
     @State private var connectivityStore = ConnectivityStore()
     @State private var homeCardsStore = HomeCardsStore()
     @State private var nextPlanStore = NextPlanStore()
+    @State private var recordRunStore: RecordRunStore
     @State private var pendingReset: PendingReset?
     private let apiClient: APIClient
     private let heatmapViewModel: HeatmapViewModel
@@ -131,6 +134,9 @@ struct StridewellApp: App {
             onUnauthorized: { store.handle401() }
         )
         _authStore = State(wrappedValue: store)
+        let recorder = RunRecorder(sensors: PhoneSensors(), lockScreen: RunLiveActivity())
+        ToggleRunPause.toggle = { recorder.togglePause() }
+        _recordRunStore = State(wrappedValue: RecordRunStore(recorder: recorder, uploads: RunUploadStore()))
         apiClient = client
         heatmapViewModel = HeatmapViewModel(apiClient: client)
     }
@@ -150,6 +156,8 @@ struct StridewellApp: App {
                         activitySummaryStore.reset()
                         homeCardsStore.reset()
                         nextPlanStore.reset()
+                        recordRunStore.signedOut()
+                        settingsStore.forgetWeight()
                         if let previousUserId {
                             HeatmapCache().clearAll(userId: previousUserId)
                         }
@@ -164,7 +172,7 @@ struct StridewellApp: App {
                         }
                     }
                 }
-                .preferredColorScheme(settingsStore.appTheme.colorScheme)
+                .preferredColorScheme(recordRunStore.showsRecordPage ? .dark : settingsStore.appTheme.colorScheme)
                 .environment(\.authStore, authStore)
                 .environment(\.apiClient, apiClient)
                 .environment(\.onboardingStore, onboardingStore)
@@ -181,6 +189,7 @@ struct StridewellApp: App {
                 .environment(\.connectivityStore, connectivityStore)
                 .environment(\.homeCardsStore, homeCardsStore)
                 .environment(\.nextPlanStore, nextPlanStore)
+                .environment(\.recordRunStore, recordRunStore)
                 .onReceive(NotificationCenter.default.publisher(for: .apnsTokenReceived)) { notification in
                     guard let token = notification.object as? String,
                           authStore.isAuthenticated else { return }
@@ -194,12 +203,18 @@ struct StridewellApp: App {
                     Task {
                         await apiClient.ensureFreshSession()
                         registerCachedDeviceToken()
+                        await uploadRecordedRuns()
                     }
                 }
                 .onChange(of: authStore.isAuthenticated) { _, isAuthenticated in
                     // Re-register the cached APNs token right after a login — the
                     // delegate callback that first delivered it won't fire again.
-                    if isAuthenticated { registerCachedDeviceToken() }
+                    guard isAuthenticated else { return }
+                    registerCachedDeviceToken()
+                    Task { await uploadRecordedRuns() }
+                }
+                .onChange(of: connectivityStore.isOffline) { _, isOffline in
+                    if !isOffline { Task { await uploadRecordedRuns() } }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .foregroundPushReceived)) { notification in
                     guard let userInfo = notification.object as? [AnyHashable: Any],
@@ -246,6 +261,14 @@ struct StridewellApp: App {
     private func registerCachedDeviceToken() {
         guard authStore.isAuthenticated, let token = PushTokenStore.cachedToken else { return }
         Task { _ = await apiClient.registerDeviceToken(token) }
+    }
+
+    // MARK: - Recorded Runs
+
+    /// Sends runs that are still only on this phone.
+    private func uploadRecordedRuns() async {
+        guard authStore.isAuthenticated else { return }
+        await recordRunStore.uploads.upload(apiClient: apiClient, userId: { authStore.userId })
     }
 
     // MARK: - Deep Link Handler

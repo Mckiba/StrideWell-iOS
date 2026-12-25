@@ -70,6 +70,26 @@ final class SettingsStore {
         didSet { UserDefaults.standard.set(planUpdateAlerts, forKey: Self.planUpdateAlertsKey) }
     }
 
+    // MARK: - Calories (kept on this phone)
+
+    var estimatesCalories: Bool {
+        didSet { UserDefaults.standard.set(estimatesCalories, forKey: Self.estimatesCaloriesKey) }
+    }
+
+    /// Body weight in kilograms. Never sent to the backend.
+    var weightKg: Double? {
+        didSet { UserDefaults.standard.set(weightKg, forKey: Self.weightKey) }
+    }
+
+    /// The weight to estimate calories with; nil while calories are off.
+    var calorieWeightKg: Double? { estimatesCalories ? weightKg : nil }
+
+    /// Weight belongs to the athlete who signed out.
+    func forgetWeight() {
+        estimatesCalories = false
+        weightKg = nil
+    }
+
     // MARK: - Coaching Notifications (Phase 5)
 
     var proactiveEnabled: Bool {
@@ -136,6 +156,8 @@ final class SettingsStore {
     private static let reflectionRemindersKey = "Settings.reflectionReminders"
     private static let planUpdateAlertsKey    = "Settings.planUpdateAlerts"
     private static let appThemeKey            = "Settings.appTheme"
+    private static let estimatesCaloriesKey   = "Settings.estimatesCalories"
+    private static let weightKey              = "Settings.weightKg"
     private static let proactiveEnabledKey              = "Settings.proactive.enabled"
     private static let proactiveTrainingMilestoneKey    = "Settings.proactive.trainingMilestone"
     private static let proactiveTrainingConcernKey      = "Settings.proactive.trainingConcern"
@@ -156,6 +178,8 @@ final class SettingsStore {
         planUpdateAlerts    = UserDefaults.standard.object(forKey: Self.planUpdateAlertsKey) as? Bool ?? true
         let rawTheme = UserDefaults.standard.string(forKey: Self.appThemeKey)
         appTheme            = AppTheme(rawValue: rawTheme ?? "") ?? .device
+        estimatesCalories   = UserDefaults.standard.bool(forKey: Self.estimatesCaloriesKey)
+        weightKg            = UserDefaults.standard.object(forKey: Self.weightKey) as? Double
         proactiveEnabled = UserDefaults.standard.object(forKey: Self.proactiveEnabledKey) as? Bool ?? true
         proactiveTrainingMilestone = UserDefaults.standard.object(forKey: Self.proactiveTrainingMilestoneKey) as? Bool ?? true
         proactiveTrainingConcern = UserDefaults.standard.object(forKey: Self.proactiveTrainingConcernKey) as? Bool ?? true
@@ -169,7 +193,7 @@ final class SettingsStore {
     }
 
     /// Preview/test initializer with explicit state.
-    init(stravaState: StravaState, unitSystem: UnitSystem = .metric, reflectionReminders: Bool = true, planUpdateAlerts: Bool = true, appTheme: AppTheme = .device, deleteState: DeleteState = .idle, proactiveEnabled: Bool = true, proactiveTrainingMilestone: Bool = true, proactiveTrainingConcern: Bool = true, proactiveUpcomingEvent: Bool = true, proactiveReengagement: Bool = true, proactivePlanFollowup: Bool = true, proactiveQuietHoursEnabled: Bool = true, proactiveQuietHoursStart: String = "22:00", proactiveQuietHoursEnd: String = "07:00", proactiveTimezone: String = "America/Los_Angeles", proactiveSyncError: String? = nil) {
+    init(stravaState: StravaState, unitSystem: UnitSystem = .metric, reflectionReminders: Bool = true, planUpdateAlerts: Bool = true, appTheme: AppTheme = .device, deleteState: DeleteState = .idle, proactiveEnabled: Bool = true, proactiveTrainingMilestone: Bool = true, proactiveTrainingConcern: Bool = true, proactiveUpcomingEvent: Bool = true, proactiveReengagement: Bool = true, proactivePlanFollowup: Bool = true, proactiveQuietHoursEnabled: Bool = true, proactiveQuietHoursStart: String = "22:00", proactiveQuietHoursEnd: String = "07:00", proactiveTimezone: String = "America/Los_Angeles", proactiveSyncError: String? = nil, estimatesCalories: Bool = false, weightKg: Double? = nil) {
         self.stravaState = stravaState
         self.unitSystem = unitSystem
         self.reflectionReminders = reflectionReminders
@@ -187,6 +211,8 @@ final class SettingsStore {
         self.proactiveQuietHoursEnd = proactiveQuietHoursEnd
         self.proactiveTimezone = proactiveTimezone
         self.proactiveSyncError = proactiveSyncError
+        self.estimatesCalories = estimatesCalories
+        self.weightKg = weightKg
     }
 
     // MARK: - Strava Actions
