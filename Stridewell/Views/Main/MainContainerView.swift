@@ -2,7 +2,7 @@
 //  MainContainerView.swift
 //  Stridewell
 //
-//  TabView with Home | Plan | Chat | Activities | Settings | Record, plus a
+//  TabView with Home | Plan | Workout | Chat | Activities | Settings, plus a
 //  Search tab that holds the full searchable activity list. Tabs that don't fit
 //  the bar are listed under More.
 //  Each tab wraps its content in a NavigationStack for scoped push navigation,
@@ -27,7 +27,7 @@ struct MainContainerView: View {
     // MARK: - Tab
 
     enum MainTab: Hashable {
-        case home, plan, chat, activities, settings, record, search
+        case home, plan, record, chat, activities, settings, search
     }
 
     /// Tab label that renders the symbol exactly as named. TabView otherwise
@@ -57,7 +57,13 @@ struct MainContainerView: View {
                             PlanScreen()
                         }
                     } label: {
-                        tabLabel("Plan", systemImage: "calendar")
+                        tabLabel("Plan", systemImage: "checklist")
+                    }
+
+                    Tab(value: MainTab.record) {
+                        RecordScreen()
+                    } label: {
+                        tabLabel("Workout", systemImage: "figure.run")
                     }
 
                     Tab(value: MainTab.chat) {
@@ -65,7 +71,7 @@ struct MainContainerView: View {
                             ChatScreen()
                         }
                     } label: {
-                        tabLabel("Chat", systemImage: "message.badge.waveform")
+                        tabLabel("Chat", systemImage: "bubble.left.and.bubble.right")
                     }
 
                     Tab(value: MainTab.activities) {
@@ -73,7 +79,7 @@ struct MainContainerView: View {
                             ActivitiesScreen()
                         }
                     } label: {
-                        tabLabel("Activities", systemImage: "figure.run")
+                        tabLabel("Activities", systemImage: "figure.cooldown")
                     }
 
                     Tab(value: MainTab.settings) {
@@ -82,12 +88,6 @@ struct MainContainerView: View {
                         }
                     } label: {
                         tabLabel("Settings", systemImage: "gearshape")
-                    }
-
-                    Tab(value: MainTab.record) {
-                        RecordScreen()
-                    } label: {
-                        tabLabel("Record", systemImage: "record.circle")
                     }
 
                     Tab(value: MainTab.search, role: .search) {
