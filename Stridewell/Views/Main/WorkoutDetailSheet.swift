@@ -14,6 +14,7 @@ struct WorkoutDetailSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.settingsStore) private var settingsStore
+    @Environment(\.recordRunStore) private var recordRunStore
 
     var body: some View {
         NavigationStack {
@@ -43,6 +44,9 @@ struct WorkoutDetailSheet: View {
                 }
                 .padding(Spacing.md)
             }
+            .safeAreaInset(edge: .bottom) {
+                if let workout = RunWorkout(startable: day) { startButton(workout) }
+            }
             .navigationTitle(day.workout.label)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -51,6 +55,18 @@ struct WorkoutDetailSheet: View {
                 }
             }
         }
+    }
+
+    // MARK: - Start
+
+    /// The recorder opens once this page has closed.
+    private func startButton(_ workout: RunWorkout) -> some View {
+        PrimaryButton("Start Run", icon: .system("play.fill"), backgroundColor: AppColor.accent, foregroundColor: .white) {
+            recordRunStore.chooseWorkout(workout)
+            dismiss()
+        }
+        .padding(.horizontal, Spacing.md)
+        .padding(.vertical, Spacing.sm)
     }
 
     // MARK: - Sections

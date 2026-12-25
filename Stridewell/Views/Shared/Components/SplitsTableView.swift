@@ -2,7 +2,7 @@
 //  SplitsTableView.swift
 //  Stridewell
 //
-//  Per-mile splits table used in RunDetailScreen.
+//  Splits table used in RunDetailScreen, per mile or per kilometer.
 //
 
 import SwiftUI
@@ -32,9 +32,15 @@ struct SplitsTableView: View {
         }
     }
 
+    /// Read from the splits, since they keep the unit the run was recorded in.
+    private var isPerKilometer: Bool {
+        let longest = splits.map(\.distance_m).max() ?? 0
+        return abs(longest - 1_000) < 20 || (unit == .metric && longest < 1_000)
+    }
+
     private var headerRow: some View {
         HStack {
-            Text("MILE")
+            Text(isPerKilometer ? "KM" : "MILE")
                 .frame(width: 44, alignment: .leading)
             Spacer()
             Text("PACE")

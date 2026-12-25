@@ -3,12 +3,28 @@
 //  Stridewell
 //
 //  Displays a single completed run with a route thumbnail, timestamp,
-//  run name, and key stats (distance, time, avg pace).
+//  run name, where it was recorded, and key stats (distance, time, avg pace).
 //
 
 import SwiftUI
 
 struct ActivityCard: View {
+
+    let run: Run
+
+    var body: some View {
+        ActivityCardContent(run: run)
+            .background(AppColor.cardSurface)
+            .clipShape(RoundedRectangle(cornerRadius: CornerRadius.md))
+            // Only plan-linked runs get the accent stroke. Historical runs,
+            // cross-training, and anything outside the active plan render plain.
+//            .modifier(PlanLinkedStrokeModifier(isPlanLinked: run.plan_day_date != nil))
+            .shadow(color: .black.opacity(0.10), radius: 8, x: 0, y: 2)
+    }
+}
+
+/// The card without its surface, shared with WaitingRunCard.
+struct ActivityCardContent: View {
 
     let run: Run
 
@@ -22,17 +38,12 @@ struct ActivityCard: View {
                 Text(run.title ?? run.sport_type.replacingOccurrences(of: "_", with: " ").capitalized)
                     .font(.activityName)
                     .foregroundStyle(AppColor.textPrimary)
+                RunSourceLabel(provider: run.provider, device: run.device_name)
                 statsRow
             }
         }
         .padding(.horizontal, Spacing.md)
         .padding(.vertical, Spacing.xs)
-        .background(AppColor.cardSurface)
-        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.md))
-        // Only plan-linked runs get the accent stroke. Historical runs,
-        // cross-training, and anything outside the active plan render plain.
-//        .modifier(PlanLinkedStrokeModifier(isPlanLinked: run.plan_day_date != nil))
-        .shadow(color: .black.opacity(0.10), radius: 8, x: 0, y: 2)
     }
 
     private var timestampRow: some View {
@@ -70,11 +81,12 @@ struct ActivityCard: View {
         avg_pace_s_per_km: 323,
         elevation_gain_m: 42,
         route: RunRoute(summary_polyline: "o}mlHlariVoBiC{A{B_BaCuBeDyF_Jw@yAeAuBmAaCkBuDeBkDoAsB}@cBqAeCqBiEiBkD{BkEaC_FuAgC"),
-        plan_day_date: nil
+        plan_day_date: nil,
+        device_name: "Garmin Forerunner 265"
     )
     let linked = Run(
         id: "2",
-        provider: "strava",
+        provider: "stridewell",
         sport_type: "Run",
         title: "Long Run",
         start_time: "2025-02-19T08:00:00Z",

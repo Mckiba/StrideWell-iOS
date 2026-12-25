@@ -158,6 +158,13 @@ final class ActivitySummaryStore {
         return response.runs.first { $0.id == runId }
     }
 
+    /// The plan day whose workout a run counts towards. Nil for a run on a rest
+    /// day, which is shown as an activity of its own.
+    func workoutDay(for run: Run) -> PlanDay? {
+        guard let day = planDaysByRunId[run.id], day.workout.type != .rest else { return nil }
+        return day
+    }
+
     // MARK: - Sections
 
     /// Groups runs for display. The current period splits into today's date and

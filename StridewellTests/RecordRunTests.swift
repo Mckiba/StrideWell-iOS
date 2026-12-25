@@ -1,0 +1,477 @@
+//
+//  RecordRunTests.swift
+//  StridewellTests
+//
+//  Recording a run from start to upload: the recorder's states, recovery after
+//  the app is closed, the upload queue, and which workouts can be started.
+//
+
+import CoreLocation
+import XCTest
+@testable import Stridewell
+
+@MainActor
+final class RecordRunTests: XCTestCase {
+
+    private var files: RunFiles!
+    private var clock = Date(timeIntervalSince1970: 1_798_200_000)
+
+    override func setUp() {
+        super.setUp()
+        StubURLProtocol.reset()
+        clock = Date(timeIntervalSince1970: 1_798_200_000)
+        files = RunFiles(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+    }
+
+    override func tearDown() {
+        StubURLProtocol.reset()
+        try? FileManager.default.removeItem(at: files.directory)
+        super.tearDown()
+    }
+
+    /// Releasing a main-actor store inside a test aborts on the iOS 26.2
+    /// simulator, so stores made here stay alive for the whole run.
+    private static var kept: [AnyObject] = []
+
+    private func keep<Store: AnyObject>(_ store: Store) -> Store {
+        Self.kept.append(store)
+        return store
+    }
+
+    // MARK: - Fakes
+
+    private final class FakeSensors: RunSensors {
+        var onReading: ((SensorReading) -> Void)?
+        var onAccessChange: (() -> Void)?
+        var locationAccess = LocationAccess.precise
+        var shouldAskForMotion = false
+        var isRecording = false
+        var isLocating = false
+        func askForLocation() {}
+        func askForPreciseLocation() async { locationAccess = .precise }
+        func askForMotion() async {}
+        func startLocating() { isLocating = true }
+        func startRecording() { isRecording = true }
+        func stop() { (isLocating, isRecording) = (false, false) }
+    }
+
+    private final class FakeLockScreen: RunLockScreen {
+        var log: [String] = []
+        func show(_ session: RunSession, metrics: RunMetrics, isPaused: Bool) { log.append("show") }
+        func update(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, reachedTarget: Bool) {
+            if reachedTarget { log.append("reached") }
+        }
+        func end() { log.append("end") }
+    }
+
+    private func makeRecorder(_ sensors: FakeSensors = FakeSensors(), lockScreen: RunLockScreen? = nil) -> RunRecorder {
+        _ = keep(sensors)
+        return keep(RunRecorder(sensors: sensors, files: files, lockScreen: lockScreen, now: { [unowned self] in clock }))
+    }
+
+    private func makeClient() -> APIClient {
+        APIClient(tokenProvider: { nil }, onUnauthorized: {}, baseURL: URL(string: "http://stub.local")!,
+                  session: StubURLProtocol.makeSession())
+    }
+
+    private func setup(goal: RunGoal? = nil, workout: RunWorkout? = nil, userId: String = "user_1") -> RunSetup {
+        RunSetup(userId: userId, sport: .run, workout: workout, goal: goal, lapLength: 1000)
+    }
+
+    private func begin(_ recorder: RunRecorder, _ setup: RunSetup) {
+        recorder.start(setup)
+        XCTAssertEqual(recorder.phase, .running)
+    }
+
+    /// Runs north at 3 m/s, one fix a second, moving the clock along.
+    private func run(_ sensors: FakeSensors, seconds: Int, from north: Double = 0) {
+        for second in 1...seconds {
+            clock.addTimeInterval(1)
+            sensors.onReading?(SensorReading(date: clock, value: .fix(LocationFix(
+                t: 0, latitude: (north + Double(second) * 3) / 111_195.08, longitude: 0,
+                accuracy: 5, altitude: 10, altitudeAccuracy: 3, speed: 3
+            ))))
+        }
+    }
+
+    // MARK: - Recorder
+
+    func testStartingRecordsAtOnce() {
+        let sensors = FakeSensors()
+        let recorder = makeRecorder(sensors)
+        recorder.start(setup())
+        XCTAssertEqual(recorder.phase, .running)
+        XCTAssertEqual(recorder.session?.startedAt, clock)
+        XCTAssertTrue(sensors.isRecording)
+        XCTAssertNotNil(files.unfinishedRun())
+    }
+
+    func testASecondTapOnStartKeepsTheRun() {
+        let recorder = makeRecorder()
+        recorder.start(setup())
+        let id = recorder.session?.id
+        clock.addTimeInterval(1)
+        recorder.start(setup())
+        XCTAssertEqual(recorder.session?.id, id)
+    }
+
+    func testARunFromStartToFinish() async {
+        let sensors = FakeSensors()
+        let lock = FakeLockScreen()
+        let recorder = makeRecorder(sensors, lockScreen: lock)
+        begin(recorder, setup())
+        XCTAssertTrue(sensors.isRecording)
+        run(sensors, seconds: 400)
+        XCTAssertEqual(recorder.metrics.distance, 1197, accuracy: 5)
+        XCTAssertEqual(recorder.metrics.moving, 400, accuracy: 0.1)
+        XCTAssertEqual(recorder.signal, .strong)
+        XCTAssertEqual(recorder.path.count, 1)
+
+        recorder.pause()
+        XCTAssertEqual(recorder.phase, .paused)
+        clock.addTimeInterval(42)
+        recorder.tick()
+        XCTAssertEqual(recorder.metrics.pausedFor!, 42, accuracy: 0.1)
+        XCTAssertEqual(recorder.metrics.moving, 400, accuracy: 0.1)
+
+        recorder.resume()
+        run(sensors, seconds: 100, from: 3000)
+        XCTAssertEqual(recorder.metrics.distance, 1494, accuracy: 8)
+        XCTAssertEqual(recorder.path.count, 2, "No line across the pause")
+
+        recorder.pause()
+        clock.addTimeInterval(30)
+        recorder.finish()
+        XCTAssertEqual(recorder.phase, .finished)
+        XCTAssertFalse(sensors.isRecording)
+        XCTAssertEqual(recorder.metrics.elapsed, 542, accuracy: 0.1)
+        XCTAssertEqual(lock.log, ["show", "end"])
+
+        recorder.clear()
+        XCTAssertEqual(recorder.phase, .ready)
+        XCTAssertNil(files.unfinishedRun())
+    }
+
+    func testLocatingStartsWhenLocationIsTurnedOnWithTheScreenOpen() {
+        let sensors = FakeSensors()
+        sensors.locationAccess = .off
+        let recorder = makeRecorder(sensors)
+
+        recorder.startLocating()
+        XCTAssertFalse(sensors.isLocating)
+
+        sensors.locationAccess = .precise
+        sensors.onAccessChange?()
+        XCTAssertTrue(sensors.isLocating)
+
+        recorder.stopLocating()
+        sensors.onAccessChange?()
+        XCTAssertFalse(sensors.isLocating)
+    }
+
+    func testSignalFadesWithoutFixes() async {
+        let sensors = FakeSensors()
+        let recorder = makeRecorder(sensors)
+        begin(recorder, setup())
+        run(sensors, seconds: 3)
+        XCTAssertEqual(recorder.signal, .strong)
+        clock.addTimeInterval(11)
+        recorder.tick()
+        XCTAssertEqual(recorder.signal, .searching)
+    }
+
+    func testReachingTheGoalIsAnnouncedOnceAndRecordingCarriesOn() async {
+        let sensors = FakeSensors()
+        let lock = FakeLockScreen()
+        let recorder = makeRecorder(sensors, lockScreen: lock)
+        begin(recorder, setup(goal: RunGoal(kind: .distance, value: 300)))
+        run(sensors, seconds: 90)
+        XCTAssertFalse(recorder.showsTargetReached)
+        run(sensors, seconds: 60, from: 270)
+        XCTAssertTrue(recorder.showsTargetReached)
+        XCTAssertEqual(lock.log.filter { $0 == "reached" }.count, 1)
+        XCTAssertEqual(recorder.phase, .running)
+        XCTAssertLessThan(recorder.progress!.remaining, 0)
+    }
+
+    // MARK: - Recovery
+
+    func testAClosedAppLosesNothingAndTheGapIsAPause() async throws {
+        let sensors = FakeSensors()
+        let first = makeRecorder(sensors)
+        begin(first, setup(goal: RunGoal(kind: .distance, value: 5000)))
+        run(sensors, seconds: 600)
+        let before = first.metrics
+        sensors.onReading = nil  // The app is gone.
+
+        clock.addTimeInterval(900)
+        let newSensors = FakeSensors()
+        let second = makeRecorder(newSensors)
+        second.recover(userId: "someone_else")
+        XCTAssertEqual(second.phase, .ready, "Another athlete's run stays hidden")
+        second.recover(userId: "user_1")
+        guard case .recovered(let closedAt) = second.phase else { return XCTFail("Not recovered") }
+        XCTAssertEqual(clock.timeIntervalSince(closedAt), 900, accuracy: 1)
+        XCTAssertEqual(second.metrics.distance, before.distance, accuracy: 0.5)
+        XCTAssertEqual(second.metrics.moving, before.moving, accuracy: 0.5)
+        XCTAssertEqual(second.progress?.target.value, 5000)
+
+        second.resume()
+        XCTAssertTrue(newSensors.isRecording)
+        run(newSensors, seconds: 100, from: 9000)
+        XCTAssertEqual(second.metrics.distance, before.distance + 297, accuracy: 6)
+        XCTAssertEqual(second.metrics.moving, 700, accuracy: 1.5)
+        XCTAssertEqual(second.metrics.elapsed, 1600, accuracy: 1.5)
+        XCTAssertEqual(second.path.count, 2)
+
+        // Closed a second time, everything is still there.
+        newSensors.onReading = nil
+        let third = makeRecorder()
+        third.recover(userId: "user_1")
+        XCTAssertEqual(third.metrics.distance, second.metrics.distance, accuracy: 0.5)
+        third.finish()
+        XCTAssertEqual(third.phase, .finished)
+        XCTAssertEqual(third.metrics.elapsed, 1600, accuracy: 1.5)
+    }
+
+    func testAppClosedOnThePausedAndSummaryScreens() async {
+        let sensors = FakeSensors()
+        let first = makeRecorder(sensors)
+        begin(first, setup())
+        run(sensors, seconds: 300)
+        first.pause()
+        clock.addTimeInterval(60)
+        first.tick()
+
+        let second = makeRecorder()
+        second.recover(userId: "user_1")
+        guard case .recovered = second.phase else { return XCTFail("Not recovered") }
+        XCTAssertEqual(second.metrics.moving, 300, accuracy: 0.5)
+        second.finish()
+        XCTAssertEqual(second.metrics.elapsed, 300, accuracy: 0.5, "The run ended at the pause")
+
+        let third = makeRecorder()
+        third.recover(userId: "user_1")
+        XCTAssertEqual(third.phase, .finished, "Back on the summary")
+    }
+
+    func testStartingDoesNotWriteOverAnotherAthletesRun() async {
+        let sensors = FakeSensors()
+        let first = makeRecorder(sensors)
+        begin(first, setup(userId: "user_1"))
+        run(sensors, seconds: 200)
+        sensors.onReading = nil
+
+        let second = makeRecorder()
+        second.recover(userId: "user_2")
+        begin(second, setup(userId: "user_2"))
+        let kept = files.pendingRuns()
+        XCTAssertEqual(kept.map(\.userId), ["user_1"])
+        XCTAssertEqual(kept[0].request.distance_m, 597, accuracy: 5)
+    }
+
+    // MARK: - Saving and uploading
+
+    nonisolated private static let response = response(planDayDate: "\"2026-12-25\"")
+
+    nonisolated private static func response(planDayDate: String, type: String = "easy", status: String = "completed") -> String { """
+    { "run": { "id": "db_run", "provider": "stridewell", "sport_type": "run", "title": "Easy Run",
+        "start_time": "2026-12-25T12:00:00Z", "distance_m": 1200, "duration_s": 400,
+        "avg_pace_s_per_km": 333, "elevation_gain_m": 0, "route": null,
+        "plan_day_date": \(planDayDate) },
+      "plan_day": { "date": "2026-12-25", "status": "\(status)", "run_id": "db_run", "notes": null,
+        "workout": { "type": "\(type)", "label": "Workout" } } }
+    """ }
+
+    private func makeFlow(_ sensors: FakeSensors = FakeSensors()) -> RecordRunStore {
+        keep(RecordRunStore(recorder: makeRecorder(sensors), uploads: keep(RunUploadStore(files: files))))
+    }
+
+    private func finishedFlow() async -> RecordRunStore {
+        let sensors = FakeSensors()
+        let store = makeFlow(sensors)
+        begin(store.recorder, setup())
+        store.isPresented = true
+        run(sensors, seconds: 400)
+        store.recorder.pause()
+        store.recorder.finish()
+        return store
+    }
+
+    func testSavingUploadsAndClearsThePhone() async {
+        StubURLProtocol.handler = { _ in .status(201, body: Self.response) }
+        let store = await finishedFlow()
+        let client = makeClient()
+        await store.save(weightKg: 70) { await store.uploads.upload(apiClient: client, userId: { "user_1" }) }
+        XCTAssertEqual(StubURLProtocol.paths(), ["/runs"])
+        XCTAssertEqual(store.uploads.uploaded[store.saved!.id]?.run.id, "db_run")
+        XCTAssertEqual(store.uploads.uploaded[store.saved!.id]?.completedWorkout, true)
+        XCTAssertEqual(store.uploads.uploadCount, 1)
+        XCTAssertTrue(files.pendingRuns().isEmpty)
+        XCTAssertNil(files.unfinishedRun())
+        XCTAssertEqual(store.recorder.phase, .ready)
+        store.close()
+        XCTAssertFalse(store.isPresented)
+    }
+
+    func testASecondRunDoesNotCompleteTheWorkoutAgain() async {
+        StubURLProtocol.handler = { _ in .status(201, body: Self.response(planDayDate: "null")) }
+        let store = await finishedFlow()
+        let client = makeClient()
+        await store.save(weightKg: nil) { await store.uploads.upload(apiClient: client, userId: { "user_1" }) }
+        XCTAssertEqual(store.uploads.uploaded[store.saved!.id]?.plan_day?.status, .completed)
+        XCTAssertEqual(store.uploads.uploaded[store.saved!.id]?.completedWorkout, false)
+    }
+
+    func testARunOnARestDayCompletesNoWorkout() async {
+        StubURLProtocol.handler = { _ in
+            .status(201, body: Self.response(planDayDate: "\"2026-12-25\"", type: "rest", status: "modified"))
+        }
+        let store = await finishedFlow()
+        let client = makeClient()
+        await store.save(weightKg: nil) { await store.uploads.upload(apiClient: client, userId: { "user_1" }) }
+        XCTAssertEqual(store.uploads.uploaded[store.saved!.id]?.plan_day?.status, .modified)
+        XCTAssertEqual(store.uploads.uploaded[store.saved!.id]?.completedWorkout, false)
+    }
+
+    func testARunSavedOfflineUploadsLaterWithTheSameId() async {
+        StubURLProtocol.handler = { _ in .failure(.notConnectedToInternet) }
+        let store = await finishedFlow()
+        let client = makeClient()
+        await store.save(weightKg: nil) { await store.uploads.upload(apiClient: client, userId: { "user_1" }) }
+        let id = store.saved!.id
+        XCTAssertEqual(store.uploads.runs(for: "user_1").map(\.id), [id])
+        XCTAssertNil(store.uploads.runs[0].rejection)
+
+        // The app opens again later, with a connection.
+        let later = keep(RunUploadStore(files: files))
+        XCTAssertEqual(later.runs.map(\.id), [id])
+        await later.upload(apiClient: client, userId: { "user_2" })
+        XCTAssertEqual(later.runs.count, 1, "Never sent to another account")
+        StubURLProtocol.handler = { _ in .status(200, body: Self.response) }
+        await later.upload(apiClient: client, userId: { "user_1" })
+        XCTAssertTrue(later.runs.isEmpty)
+        XCTAssertNotNil(later.uploaded[id])
+    }
+
+    func testARefusedRunIsKeptButNotSentAgain() async {
+        StubURLProtocol.handler = { _ in .status(400, body: #"{"error":"The track does not add up"}"#) }
+        let store = await finishedFlow()
+        let client = makeClient()
+        await store.save(weightKg: nil) { await store.uploads.upload(apiClient: client, userId: { "user_1" }) }
+        await store.uploads.upload(apiClient: client, userId: { "user_1" })
+        XCTAssertEqual(StubURLProtocol.paths().count, 1)
+        XCTAssertEqual(files.pendingRuns().first?.rejection, "The track does not add up")
+        store.uploads.remove(store.saved!.id)
+        XCTAssertTrue(files.pendingRuns().isEmpty)
+    }
+
+    func testAServerErrorIsTriedAgain() async {
+        StubURLProtocol.handler = { _ in .status(503, body: "{}") }
+        let store = await finishedFlow()
+        let client = makeClient()
+        await store.save(weightKg: nil) { await store.uploads.upload(apiClient: client, userId: { "user_1" }) }
+        XCTAssertEqual(StubURLProtocol.paths().count, 1)
+        await store.uploads.upload(apiClient: client, userId: { "user_1" })
+        XCTAssertEqual(StubURLProtocol.paths().count, 2)
+        XCTAssertEqual(store.uploads.runs.count, 1)
+    }
+
+    func testASlowConnectionDoesNotHoldUpTheLastScreen() async {
+        StubURLProtocol.handler = { _ in .delayed(3, .status(201, body: Self.response)) }
+        let store = await finishedFlow()
+        let client = makeClient()
+        let started = Date()
+        await store.save(weightKg: nil, wait: .milliseconds(100)) {
+            await store.uploads.upload(apiClient: client, userId: { "user_1" })
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        XCTAssertNotNil(store.saved)
+    }
+
+    func testAFullPhoneKeepsTheRunOnTheSummary() async throws {
+        let store = await finishedFlow()
+        // A file where the folder of waiting runs should be.
+        try Data().write(to: files.directory.appending(path: "Pending"))
+        await store.save(weightKg: nil) {}
+        XCTAssertTrue(store.saveFailed)
+        XCTAssertNil(store.saved)
+        XCTAssertEqual(store.recorder.phase, .finished)
+        XCTAssertNotNil(files.unfinishedRun())
+    }
+
+    func testDiscardingDeletesTheRun() async {
+        let store = await finishedFlow()
+        store.discard()
+        XCTAssertFalse(store.isPresented)
+        XCTAssertNil(files.unfinishedRun())
+        XCTAssertTrue(files.pendingRuns().isEmpty)
+    }
+
+    func testSigningOutMidRunKeepsItForTheNextSignIn() async {
+        let sensors = FakeSensors()
+        let store = makeFlow(sensors)
+        begin(store.recorder, setup())
+        run(sensors, seconds: 120)
+        store.signedOut()
+        XCTAssertFalse(sensors.isRecording)
+        XCTAssertFalse(store.isPresented)
+        store.recover(userId: "user_1")
+        XCTAssertTrue(store.isPresented)
+        XCTAssertEqual(store.recorder.metrics.distance, 357, accuracy: 5)
+    }
+
+    // MARK: - Start screen
+
+    func testAWorkoutIgnoresTheGoalAndLapsFollowTheUnits() async {
+        let store = makeFlow()
+        store.goal = RunGoal(kind: .time, value: 1800)
+        let workout = RunWorkout(planDate: "2026-12-25", label: "Tempo", type: "tempo", distance: 8000,
+                                 duration: nil, paceRange: nil)
+        store.start(userId: "user_1", workout: workout, unit: .imperial)
+        XCTAssertNil(store.recorder.session?.goal)
+        XCTAssertEqual(store.recorder.session?.lapLength, 1609.344)
+        XCTAssertTrue(store.isPresented)
+        store.discard()
+        XCTAssertFalse(store.isPresented)
+
+        store.goal = RunGoal(kind: .time, value: 1800)
+        store.start(userId: "user_1", workout: nil, unit: .metric)
+        XCTAssertEqual(store.recorder.session?.goal, RunGoal(kind: .time, value: 1800))
+        XCTAssertEqual(store.recorder.session?.lapLength, 1000)
+    }
+
+    func testOnlyTodaysUnfinishedRunsCanBeStarted() {
+        let today = DateUtils.parse("2026-12-25")!
+        func day(_ date: String = "2026-12-25", _ type: WorkoutType = .easy, _ status: PlanDay.Status? = .planned) -> PlanDay {
+            PlanDay(date: date, workout: Workout(type: type, label: "Easy Run", target_distance_m: 9656,
+                                                 target_pace_s_per_km: 330), notes: nil, status: status)
+        }
+        let workout = RunWorkout(startable: day(), now: today)
+        XCTAssertEqual(workout?.planDate, "2026-12-25")
+        XCTAssertEqual(workout?.paceRange, .init(min: 330, max: 330))
+        XCTAssertNotNil(RunWorkout(startable: day("2026-12-25", .race, nil), now: today))
+        XCTAssertNotNil(RunWorkout(startable: day("2026-12-25", .recovery), now: today))
+        XCTAssertNil(RunWorkout(startable: day("2026-12-26"), now: today))
+        XCTAssertNil(RunWorkout(startable: day("2026-12-24"), now: today))
+        XCTAssertNil(RunWorkout(startable: day("2026-12-25", .rest), now: today))
+        XCTAssertNil(RunWorkout(startable: day("2026-12-25", .cross_train), now: today))
+        XCTAssertNil(RunWorkout(startable: day("2026-12-25", .easy, .completed), now: today))
+        XCTAssertNil(RunWorkout(startable: day("2026-12-25", .easy, .modified), now: today))
+        XCTAssertNil(RunWorkout(startable: nil, now: today))
+    }
+
+    func testOpeningAWorkoutWaitsForItsPageToClose() {
+        let store = makeFlow()
+        store.openChosenWorkout()
+        XCTAssertFalse(store.isPresented)
+        store.chooseWorkout(RunWorkout(planDate: "2026-12-25", label: "Easy Run", type: "easy",
+                                       distance: nil, duration: 1800, paceRange: nil))
+        XCTAssertFalse(store.isPresented)
+        store.openChosenWorkout()
+        XCTAssertTrue(store.isPresented)
+        XCTAssertEqual(store.workout?.label, "Easy Run")
+        store.close()
+        XCTAssertNil(store.workout)
+    }
+}

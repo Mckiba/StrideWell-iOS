@@ -30,6 +30,7 @@ struct RunDetail: Codable {
     let elevation_gain_m: Double?
     let elevation_loss_m: Double?
     let route: RunRoute?
+    var device_name: String? = nil
 }
 
 struct RunSplit: Codable, Identifiable {

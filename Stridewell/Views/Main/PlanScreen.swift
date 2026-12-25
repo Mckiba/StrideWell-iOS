@@ -16,6 +16,7 @@ struct PlanScreen: View {
     @Environment(\.settingsStore) private var settingsStore
     @Environment(\.connectivityStore) private var connectivityStore
     @Environment(\.nextPlanStore) private var nextPlanStore
+    @Environment(\.recordRunStore) private var recordRunStore
 
     @State private var screenState: LoadableState<Void> = .loading
     @State private var retryTrigger = false
@@ -68,8 +69,11 @@ struct PlanScreen: View {
         }
         .navigationBarTitleDisplayMode(.large)
         .task(id: retryTrigger) { await loadWeek(for: selectedMonday) }
-        .sheet(item: $selectedDay) { day in
+        .sheet(item: $selectedDay, onDismiss: { recordRunStore.openChosenWorkout() }) { day in
             WorkoutDetailSheet(day: day)
+        }
+        .onChange(of: recordRunStore.uploads.uploadCount) {
+            Task { await loadWeek(for: selectedMonday, forceRefresh: true) }
         }
         .fullScreenCover(item: $selectedRun) { run in
             RunDetailScreen(run: run)

@@ -36,6 +36,9 @@ private enum MoodSelection: Int, CaseIterable {
 
 struct ReflectionScreen: View {
 
+    /// The run the check-in is about, when it follows one.
+    var relatedRunId: String? = nil
+
     @Environment(\.apiClient) private var apiClient
     @Environment(\.dismiss) private var dismiss
 
@@ -311,7 +314,7 @@ struct ReflectionScreen: View {
             mood: mood.rawValue,
             soreness: sorenessPayload.isEmpty ? nil : sorenessPayload,
             free_text: trimmedText.isEmpty ? nil : trimmedText,
-            related_run_id: nil
+            related_run_id: relatedRunId
         )
 
         let result = await apiClient.submitReflection(submission)

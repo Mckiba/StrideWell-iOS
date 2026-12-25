@@ -23,6 +23,7 @@ struct HomeScreen: View {
     @Environment(\.homeCardsStore) private var homeCardsStore
     @Environment(\.notificationStore) private var notificationStore
     @Environment(\.nextPlanStore) private var nextPlanStore
+    @Environment(\.recordRunStore) private var recordRunStore
 
     @State private var screenState: LoadableState<Void> = .loading
     @State private var retryTrigger = false
@@ -95,7 +96,10 @@ struct HomeScreen: View {
             )
         }
         .sheet(isPresented: $showReflection) { ReflectionScreen() }
-        .sheet(item: $selectedDay) { day in WorkoutDetailSheet(day: day) }
+        .sheet(item: $selectedDay, onDismiss: { recordRunStore.openChosenWorkout() }) { day in
+            WorkoutDetailSheet(day: day)
+        }
+        .onChange(of: recordRunStore.uploads.uploadCount) { Task { await loadData() } }
         .fullScreenCover(item: $selectedRun) { run in
             RunDetailScreen(run: run)
         }

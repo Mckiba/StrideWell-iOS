@@ -11,9 +11,13 @@ struct SettingsTrainingPreferencesSection: View {
     @Binding var reflectionReminders: Bool
     @Binding var planUpdateAlerts: Bool
     @Binding var appTheme: AppTheme
+    @Binding var estimatesCalories: Bool
+    @Binding var weightKg: Double?
     /// Overrides the live WeatherKit condition for preview purposes.
     /// nil = use live weather; .rain/.snow = force that effect on the dashboard.
     @Binding var weatherPreview: StormCondition?
+
+    @State private var asksForWeight = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -28,6 +32,8 @@ struct SettingsTrainingPreferencesSection: View {
                     Divider()
                     unitsRow
                     Divider()
+                    caloriesRow
+                    Divider()
                     themeRow
                     Divider()
                     reflectionToggle
@@ -36,6 +42,12 @@ struct SettingsTrainingPreferencesSection: View {
                     Divider()
                     weatherPreviewRow
                 }
+            }
+        }
+        .sheet(isPresented: $asksForWeight) {
+            RunWeightSheet(weightKg: weightKg, unit: unitSystem) {
+                weightKg = $0
+                estimatesCalories = true
             }
         }
     }
@@ -99,6 +111,40 @@ struct SettingsTrainingPreferencesSection: View {
             }
             .pickerStyle(.segmented)
             .fixedSize()
+        }
+        .padding(.vertical, Spacing.sm)
+    }
+
+    private var caloriesRow: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            Toggle(isOn: Binding(
+                get: { estimatesCalories },
+                set: { isOn in
+                    if isOn, weightKg == nil { asksForWeight = true } else { estimatesCalories = isOn }
+                }
+            )) {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text("Calories")
+                        .font(.cardTitle)
+                    Text("Estimated from your weight for runs you record")
+                        .font(.cardCaption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if estimatesCalories, let weightKg {
+                Button { asksForWeight = true } label: {
+                    HStack {
+                        Text("Weight")
+                        Spacer()
+                        Text(FormatUtils.weight(weightKg, unit: unitSystem))
+                            .foregroundStyle(.secondary)
+                    }
+                    .font(.cardBody)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(.vertical, Spacing.sm)
     }
@@ -180,6 +226,8 @@ struct SettingsTrainingPreferencesSection: View {
         reflectionReminders: .constant(true),
         planUpdateAlerts: .constant(false),
         appTheme: .constant(.device),
+        estimatesCalories: .constant(true),
+        weightKg: .constant(70),
         weatherPreview: .constant(nil)
     )
     .padding()

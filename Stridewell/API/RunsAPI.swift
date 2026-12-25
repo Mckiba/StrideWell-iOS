@@ -12,6 +12,11 @@ extension APIClient {
         await get(path: "\(APIEndpoints.runsRecent)?limit=\(limit)")
     }
 
+    /// Save a run recorded in the app. Sending the same run again returns the saved one.
+    func recordRun(_ run: RecordedRunRequest) async -> ApiResult<RecordedRunResponse> {
+        await post(path: APIEndpoints.runs, body: run)
+    }
+
     /// Fetch all synced runs within the 7-day week starting on `monday`.
     /// Used by PlanScreen weekly overview card.
     func runsForWeek(monday: Date) async -> ApiResult<RecentRunsResponse> {

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1BAA7E5200000000000000AD /* RunLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 1BAA7E5200000000000000A2 /* RunLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1B5A25BB2FA047EE00B05BC4 /* MapboxMaps in Frameworks */ = {isa = PBXBuildFile; productRef = 1BFF00022F8A0000ABCD1234 /* MapboxMaps */; };
 		1B76CF692F63EBB600E22955 /* WeatherKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1B76CF682F63EBB600E22955 /* WeatherKit.framework */; };
 		1B99F9F12F596AB2006E1FA4 /* SVGKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1B99F9F02F596AB2006E1FA4 /* SVGKit */; };
@@ -23,13 +24,35 @@
 			remoteGlobalIDString = 1B15C5902F49457F00C29007;
 			remoteInfo = Stridewell;
 		};
+		1BAA7E5200000000000000AB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1B15C5892F49457F00C29007 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1BAA7E5200000000000000A1;
+			remoteInfo = RunLiveActivity;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		1BAA7E5200000000000000AC /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				1BAA7E5200000000000000AD /* RunLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		1B15C5912F49457F00C29007 /* Stridewell.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Stridewell.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		1B76CAF62F610E8600E22955 /* Stridewell.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = Stridewell.xcodeproj; sourceTree = SOURCE_ROOT; };
 		1B76CF682F63EBB600E22955 /* WeatherKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WeatherKit.framework; path = System/Library/Frameworks/WeatherKit.framework; sourceTree = SDKROOT; };
 		1BAA7E5100000000000000A2 /* StridewellTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StridewellTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1BAA7E5200000000000000A2 /* RunLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RunLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -40,6 +63,25 @@
 			);
 			target = 1B15C5902F49457F00C29007 /* Stridewell */;
 		};
+		1BAA7E5200000000000000AE /* Exceptions for "Stridewell" folder in "RunLiveActivity" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Recording/LockScreen/RunActivityAttributes.swift,
+				Recording/LockScreen/ToggleRunPause.swift,
+				"Resources/Fonts/SofiaSans-Bold.ttf",
+				"Resources/Fonts/SofiaSans-Medium.ttf",
+				"Resources/Fonts/SofiaSans-Regular.ttf",
+				"Resources/Fonts/SofiaSans-SemiBold.ttf",
+			);
+			target = 1BAA7E5200000000000000A1 /* RunLiveActivity */;
+		};
+		1BAA7E5200000000000000AF /* Exceptions for "RunLiveActivity" folder in "RunLiveActivity" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 1BAA7E5200000000000000A1 /* RunLiveActivity */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -47,6 +89,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				1BE13AC72F5FFDFD002FD0B1 /* Exceptions for "Stridewell" folder in "Stridewell" target */,
+				1BAA7E5200000000000000AE /* Exceptions for "Stridewell" folder in "RunLiveActivity" target */,
 			);
 			path = Stridewell;
 			sourceTree = "<group>";
@@ -54,6 +97,14 @@
 		1BAA7E5100000000000000A3 /* StridewellTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = StridewellTests;
+			sourceTree = "<group>";
+		};
+		1BAA7E5200000000000000A3 /* RunLiveActivity */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				1BAA7E5200000000000000AF /* Exceptions for "RunLiveActivity" folder in "RunLiveActivity" target */,
+			);
+			path = RunLiveActivity;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -79,6 +130,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1BAA7E5200000000000000A5 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -88,6 +146,7 @@
 				1B76CAF62F610E8600E22955 /* Stridewell.xcodeproj */,
 				1B15C5932F49457F00C29007 /* Stridewell */,
 				1BAA7E5100000000000000A3 /* StridewellTests */,
+				1BAA7E5200000000000000A3 /* RunLiveActivity */,
 				1B76CF672F63EBB500E22955 /* Frameworks */,
 				1B15C5922F49457F00C29007 /* Products */,
 			);
@@ -98,6 +157,7 @@
 			children = (
 				1B15C5912F49457F00C29007 /* Stridewell.app */,
 				1BAA7E5100000000000000A2 /* StridewellTests.xctest */,
+				1BAA7E5200000000000000A2 /* RunLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -125,10 +185,12 @@
 				1B15C58D2F49457F00C29007 /* Sources */,
 				1B15C58E2F49457F00C29007 /* Frameworks */,
 				1B15C58F2F49457F00C29007 /* Resources */,
+				1BAA7E5200000000000000AC /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				1BAA7E5200000000000000AA /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				1B15C5932F49457F00C29007 /* Stridewell */,
@@ -168,6 +230,28 @@
 			productReference = 1BAA7E5100000000000000A2 /* StridewellTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		1BAA7E5200000000000000A1 /* RunLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1BAA7E5200000000000000A7 /* Build configuration list for PBXNativeTarget "RunLiveActivity" */;
+			buildPhases = (
+				1BAA7E5200000000000000A4 /* Sources */,
+				1BAA7E5200000000000000A5 /* Frameworks */,
+				1BAA7E5200000000000000A6 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				1BAA7E5200000000000000A3 /* RunLiveActivity */,
+			);
+			name = RunLiveActivity;
+			packageProductDependencies = (
+			);
+			productName = RunLiveActivity;
+			productReference = 1BAA7E5200000000000000A2 /* RunLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -184,6 +268,9 @@
 					1BAA7E5100000000000000A1 = {
 						CreatedOnToolsVersion = 26.2;
 						TestTargetID = 1B15C5902F49457F00C29007;
+					};
+					1BAA7E5200000000000000A1 = {
+						CreatedOnToolsVersion = 26.2;
 					};
 				};
 			};
@@ -214,6 +301,7 @@
 			targets = (
 				1B15C5902F49457F00C29007 /* Stridewell */,
 				1BAA7E5100000000000000A1 /* StridewellTests */,
+				1BAA7E5200000000000000A1 /* RunLiveActivity */,
 			);
 		};
 /* End PBXProject section */
@@ -227,6 +315,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		1BAA7E5100000000000000A6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1BAA7E5200000000000000A6 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -250,6 +345,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		1BAA7E5200000000000000A4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -257,6 +359,11 @@
 			isa = PBXTargetDependency;
 			target = 1B15C5902F49457F00C29007 /* Stridewell */;
 			targetProxy = 1BAA7E5100000000000000AB /* PBXContainerItemProxy */;
+		};
+		1BAA7E5200000000000000AA /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1BAA7E5200000000000000A1 /* RunLiveActivity */;
+			targetProxy = 1BAA7E5200000000000000AB /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -400,7 +507,6 @@
 				INFOPLIST_FILE = Stridewell/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = StrideWell;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Stridewell uses your location to center the heatmap on your running area.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -440,7 +546,6 @@
 				INFOPLIST_FILE = Stridewell/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = StrideWell;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Stridewell uses your location to center the heatmap on your running area.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -504,6 +609,62 @@
 			};
 			name = Release;
 		};
+		1BAA7E5200000000000000A8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1.2.3;
+				DEVELOPMENT_TEAM = 7RFQ8P9BJ6;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RunLiveActivity/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = StrideWell;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.stridewell.RunLiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1BAA7E5200000000000000A9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1.2.3;
+				DEVELOPMENT_TEAM = 7RFQ8P9BJ6;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = RunLiveActivity/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = StrideWell;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 2.3.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.stridewell.RunLiveActivity;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -530,6 +691,15 @@
 			buildConfigurations = (
 				1BAA7E5100000000000000A8 /* Debug */,
 				1BAA7E5100000000000000A9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1BAA7E5200000000000000A7 /* Build configuration list for PBXNativeTarget "RunLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1BAA7E5200000000000000A8 /* Debug */,
+				1BAA7E5200000000000000A9 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
