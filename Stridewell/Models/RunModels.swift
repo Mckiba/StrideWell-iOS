@@ -30,6 +30,10 @@ struct Run: Codable, Identifiable {
     /// get the accent stroke. Default nil so existing call-sites and cached
     /// payloads (pre-Phase-6-UI) continue to decode without changes.
     var plan_day_date: String? = nil
+
+    /// What recorded a synced run, e.g. "Garmin Forerunner 265". Nil when
+    /// unknown and for runs recorded in the app.
+    var device_name: String? = nil
 }
 
 struct RecentRunsResponse: Codable {

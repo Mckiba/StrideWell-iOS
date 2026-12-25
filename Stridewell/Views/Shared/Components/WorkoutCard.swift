@@ -104,19 +104,24 @@ struct WorkoutCard: View {
                 }
             }
 
-            Rectangle()
-                .fill(AppColor.textSecondary).opacity(0.10)
-                .frame(height: 1)
-            
-            
-          
-            // Actual run stats — what the athlete did
-            CardStatRow(stats: [
-                ("DISTANCE", actualDistance(run)),
-                ("TIME", actualTime(run)),
-                ("AVG PACE", actualPace(run)),
-            ])
+            actualSection(run)
         }
+    }
+
+    /// What the athlete did, under a divider.
+    @ViewBuilder
+    private func actualSection(_ run: Run) -> some View {
+        Rectangle()
+            .fill(AppColor.textSecondary).opacity(0.10)
+            .frame(height: 1)
+
+        RunSourceLabel(provider: run.provider, device: run.device_name)
+
+        CardStatRow(stats: [
+            ("DISTANCE", actualDistance(run)),
+            ("TIME", actualTime(run)),
+            ("AVG PACE", actualPace(run)),
+        ])
     }
 
     // MARK: - State derivation
@@ -219,7 +224,8 @@ struct WorkoutCard: View {
         duration_s: 1620,
         avg_pace_s_per_km: 321,
         elevation_gain_m: 12,
-        route: RunRoute(summary_polyline: "o}mlHlariVoBiC{A{B_BaCuBeDyF_Jw@yAeAuBmAaCkBuDeBkDoAsB}@cBqAeCqBiEiBkD{BkEaC_FuAgC")
+        route: RunRoute(summary_polyline: "o}mlHlariVoBiC{A{B_BaCuBeDyF_Jw@yAeAuBmAaCkBuDeBkDoAsB}@cBqAeCqBiEiBkD{BkEaC_FuAgC"),
+        device_name: "Garmin Forerunner 265"
     )
     let completed = PlanDay(
         date: "2026-03-08",

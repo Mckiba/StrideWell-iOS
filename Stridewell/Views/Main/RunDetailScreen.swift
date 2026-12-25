@@ -267,6 +267,8 @@ struct RunDetailScreen: View {
             Text(run.title ?? run.sport_type.replacingOccurrences(of: "_", with: " ").capitalized)
                 .font(.title3.bold())
 
+            RunSourceLabel(provider: run.provider, device: run.device_name)
+
             // City
             if let city = cityLabel {
                 Text(city)

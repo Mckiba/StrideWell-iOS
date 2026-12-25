@@ -3,7 +3,7 @@
 //  Stridewell
 //
 //  Displays a single completed run with a route thumbnail, timestamp,
-//  run name, and key stats (distance, time, avg pace).
+//  run name, where it was recorded, and key stats (distance, time, avg pace).
 //
 
 import SwiftUI
@@ -22,6 +22,7 @@ struct ActivityCard: View {
                 Text(run.title ?? run.sport_type.replacingOccurrences(of: "_", with: " ").capitalized)
                     .font(.activityName)
                     .foregroundStyle(AppColor.textPrimary)
+                RunSourceLabel(provider: run.provider, device: run.device_name)
                 statsRow
             }
         }
@@ -70,11 +71,12 @@ struct ActivityCard: View {
         avg_pace_s_per_km: 323,
         elevation_gain_m: 42,
         route: RunRoute(summary_polyline: "o}mlHlariVoBiC{A{B_BaCuBeDyF_Jw@yAeAuBmAaCkBuDeBkDoAsB}@cBqAeCqBiEiBkD{BkEaC_FuAgC"),
-        plan_day_date: nil
+        plan_day_date: nil,
+        device_name: "Garmin Forerunner 265"
     )
     let linked = Run(
         id: "2",
-        provider: "strava",
+        provider: "stridewell",
         sport_type: "Run",
         title: "Long Run",
         start_time: "2025-02-19T08:00:00Z",
