@@ -40,6 +40,7 @@ enum APIEndpoints {
     static let cyclesNextConfirm = "/cycles/next/confirm"
 
     // MARK: Runs (M7, Heatmap, Detail)
+    static let runs              = "/runs"          // POST: save a recorded run
     static let runsRecent        = "/runs/recent"
     static let runsHeatmap       = "/runs/heatmap"
     static let runsSummary       = "/runs/summary"

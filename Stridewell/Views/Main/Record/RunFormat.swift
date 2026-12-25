@@ -1,0 +1,193 @@
+//
+//  RunFormat.swift
+//  Stridewell
+//
+//  Wording and numbers for the recording screens and the lock screen.
+//
+
+import Foundation
+
+struct RunFormat {
+    let unit: UnitSystem
+
+    static let missing = "--"
+
+    var distanceUnit: String { unit == .metric ? "km" : "mi" }
+    var distanceName: String { FormatUtils.distanceUnitName(unit) }
+    var paceUnit: String { unit == .metric ? "/km" : "/mi" }
+    var climbUnit: String { unit == .metric ? "m" : "ft" }
+    var lapName: String { unit == .metric ? "Km" : "Mile" }
+
+    // MARK: - Numbers
+
+    /// Two decimals, rounded down so a distance never shows before it is run.
+    func distance(_ metres: Double) -> String {
+        let hundredths = (FormatUtils.distanceValue(max(metres, 0), unit: unit) * 100 + 0.0001).rounded(.down)
+        return String(format: "%.2f", hundredths / 100)
+    }
+
+    /// What is left, rounded up so it adds up with the distance above.
+    private func distanceLeft(_ metres: Double) -> String {
+        let hundredths = (FormatUtils.distanceValue(max(metres, 0), unit: unit) * 100 - 0.0001).rounded(.up)
+        return String(format: "%.2f", max(hundredths, 0) / 100)
+    }
+
+    /// "6 miles", "6.2 miles", "1 mile".
+    func distanceWords(_ metres: Double) -> String {
+        let number = distanceShort(metres)
+        let name = unit == .metric ? "kilometer" : "mile"
+        return "\(number) \(name)\(number == "1" ? "" : "s")"
+    }
+
+    /// One decimal, or none for a whole number: "6", "6.2".
+    func distanceShort(_ metres: Double) -> String {
+        let tenths = (FormatUtils.distanceValue(metres, unit: unit) * 10).rounded() / 10
+        return tenths == tenths.rounded() ? String(format: "%.0f", tenths) : String(format: "%.1f", tenths)
+    }
+
+    func time(_ seconds: Double) -> String {
+        FormatUtils.raceTime(Int(max(seconds, 0)))
+    }
+
+    func pace(_ secondsPerKm: Double?) -> String {
+        guard let secondsPerKm, secondsPerKm.isFinite, secondsPerKm < 3600 else { return Self.missing }
+        return FormatUtils.paceClock(secondsPerKm, unit: unit)
+    }
+
+    func climb(_ metres: Double) -> String {
+        "\(Int((unit == .metric ? metres : metres * 3.28084).rounded()))"
+    }
+
+    // MARK: - Stats
+
+    func currentPace(_ metrics: RunMetrics) -> RunStat {
+        RunStat(label: "Pace", value: pace(metrics.currentPace), unit: metrics.currentPace == nil ? "" : paceUnit)
+    }
+
+    func averagePace(_ metrics: RunMetrics) -> RunStat {
+        RunStat(label: "Avg. Pace", value: pace(metrics.averagePace), unit: metrics.averagePace == nil ? "" : paceUnit)
+    }
+
+    func climbed(_ metrics: RunMetrics) -> RunStat? {
+        metrics.gain.map { RunStat(label: "Climbed", value: climb($0), unit: climbUnit) }
+    }
+
+    func descended(_ metrics: RunMetrics) -> RunStat? {
+        metrics.loss.map { RunStat(label: "Descended", value: climb($0), unit: climbUnit) }
+    }
+
+    func cadence(_ spm: Double?) -> RunStat? {
+        spm.map { RunStat(label: "Cadence", value: "\(Int($0.rounded()))", unit: "spm") }
+    }
+
+    func calories(_ metrics: RunMetrics, weightKg: Double?) -> RunStat? {
+        weightKg.map {
+            RunStat(label: "Calories", value: "\(Calories.estimate(distance: metrics.distance, weightKg: $0))",
+                    unit: "kcal")
+        }
+    }
+
+    /// What is left to the target, or what was run past it.
+    func remaining(_ progress: RunProgress?) -> RunStat? {
+        guard let progress else { return nil }
+        let label = progress.isReached ? "Extra" : "Remaining"
+        let amount = abs(progress.remaining)
+        switch progress.target.kind {
+        case .distance:
+            return RunStat(label: label, value: progress.isReached ? distance(amount) : distanceLeft(amount), unit: distanceUnit)
+        case .time:
+            return RunStat(label: label, value: time(amount.rounded(progress.isReached ? .down : .up)))
+        }
+    }
+
+    /// Total time at a distance target, or total distance at a time target.
+    /// Nothing to estimate once it is reached.
+    func estimatedFinish(_ progress: RunProgress?) -> RunStat? {
+        guard let progress, !progress.isReached else { return nil }
+        guard let finish = progress.estimatedFinish else {
+            return RunStat(label: "Est. finish", value: Self.missing)
+        }
+        switch progress.target.kind {
+        case .distance: return RunStat(label: "Est. finish", value: time(finish))
+        case .time:     return RunStat(label: "Est. finish", value: distance(finish), unit: distanceUnit)
+        }
+    }
+
+    // MARK: - Words
+
+    /// "30 min", "1 hr" or "1 hr 30 min". A bare "30m" could be read as metres.
+    private func minutesWords(_ seconds: Double) -> String {
+        let minutes = Int((seconds / 60).rounded())
+        let hours = minutes >= 60 ? "\(minutes / 60) hr" : nil
+        let rest = minutes % 60 > 0 || hours == nil ? "\(minutes % 60) min" : nil
+        return [hours, rest].compactMap { $0 }.joined(separator: " ")
+    }
+
+    func goalValue(_ goal: RunGoal) -> String {
+        switch goal.kind {
+        case .distance: return "\(distanceShort(goal.value)) \(distanceUnit)"
+        case .time:     return minutesWords(goal.value)
+        }
+    }
+
+    /// "Easy Run, 6 miles", or "Easy Run, 45 min" when only a time is planned.
+    func workoutTitle(_ workout: RunWorkout) -> String {
+        if let distance = workout.distance, distance > 0 { return "\(workout.label), \(distanceWords(distance))" }
+        if let duration = workout.duration, duration > 0 {
+            return "\(workout.label), \(minutesWords(duration))"
+        }
+        return workout.label
+    }
+
+    /// "8:50 to 9:20 per mile"
+    func paceRange(_ range: RunWorkout.PaceRange) -> String {
+        "\(paceRangeShort(range)) per \(unit == .metric ? "kilometer" : "mile")"
+    }
+
+    func paceRangeShort(_ range: RunWorkout.PaceRange) -> String {
+        let fast = pace(range.min), slow = pace(range.max)
+        return fast == slow ? fast : "\(fast) to \(slow)"
+    }
+
+    /// How the run compares with the workout, and whether it was all done.
+    func verdict(_ workout: RunWorkout, _ metrics: RunMetrics) -> (isDone: Bool, text: String) {
+        if let distance = workout.distance, distance > 0 {
+            let short = distance - metrics.distance
+            // GPS alone can be this far out.
+            if short > distance * 0.02 { return (false, "\(distanceLeft(short)) \(distanceUnit) short of the plan.") }
+            return (true, "Full distance\(paceVerdict(workout, metrics)).")
+        }
+        if let duration = workout.duration, duration > 0 {
+            let short = duration - metrics.moving
+            if short > duration * 0.02 { return (false, "\(time(short.rounded(.up))) short of the plan.") }
+            return (true, "Full time\(paceVerdict(workout, metrics)).")
+        }
+        return (true, "Workout done\(paceVerdict(workout, metrics)).")
+    }
+
+    private func paceVerdict(_ workout: RunWorkout, _ metrics: RunMetrics) -> String {
+        guard let range = workout.paceRange, let pace = metrics.averagePace else { return "" }
+        let ran = pace.rounded()
+        let isRange = range.min < range.max
+        if ran < range.min.rounded(.down) { return isRange ? ", faster than your pace range" : ", faster than planned" }
+        if ran > range.max.rounded(.up) { return isRange ? ", slower than your pace range" : ", slower than planned" }
+        return isRange ? ", inside your pace range" : ", at the planned pace"
+    }
+
+    /// The same for a goal set by hand.
+    func verdict(_ goal: RunGoal, _ metrics: RunMetrics) -> (isDone: Bool, text: String) {
+        let progress = RunProgress(target: goal, metrics: metrics)
+        if progress.isReached { return (true, "You reached \(goalValue(goal)).") }
+        switch goal.kind {
+        case .distance: return (false, "\(distanceLeft(progress.remaining)) \(distanceUnit) short of \(goalValue(goal)).")
+        case .time:     return (false, "\(time(progress.remaining.rounded(.up))) short of \(goalValue(goal)).")
+        }
+    }
+
+    func targetReached(_ target: RunGoal) -> String {
+        switch target.kind {
+        case .distance: return "\(distanceWords(target.value)) done"
+        case .time:     return "\(minutesWords(target.value)) done"
+        }
+    }
+}

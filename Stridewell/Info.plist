@@ -24,9 +24,22 @@
 		</dict>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Stridewell uses your location to show current weather conditions on your training dashboard.</string>
+	<string>Stridewell uses your location to record the route, distance and pace of your runs, and to show local weather and your running area.</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>RecordRun</key>
+		<string>Your exact location is needed to draw your route and measure distance and pace.</string>
+	</dict>
+	<key>NSMotionUsageDescription</key>
+	<string>Stridewell uses motion data to measure your cadence and how much you climb during a run.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Stridewell saves your recap image to your photo library when you choose Save Image.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Inter-Regular.ttf</string>

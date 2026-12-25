@@ -55,6 +55,20 @@
 			</array>
 		</dict>
 
+		<!-- Precise location: the route of a run recorded in the app -->
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypePreciseLocation</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+
 		<!-- Coarse location: used only for WeatherKit to fetch local
 		     weather conditions for the training dashboard -->
 		<dict>
