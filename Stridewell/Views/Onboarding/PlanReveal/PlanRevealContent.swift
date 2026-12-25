@@ -43,13 +43,7 @@ struct PlanRevealContent: View {
     // MARK: - Loading
 
     private var loadingView: some View {
-        VStack(spacing: 16) {
-            Spacer()
-            ProgressView("Building preview…")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
+        LoadingStateView(message: "Building preview…")
     }
 
     // MARK: - Error
