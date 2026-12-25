@@ -196,7 +196,7 @@ struct ActivitiesScreen: View {
 
     @ViewBuilder
     private func card(for run: Run) -> some View {
-        if let day = store.planDaysByRunId[run.id] {
+        if let day = store.workoutDay(for: run) {
             WorkoutCard(day: day)
                 .onTapGesture { selectedRun = run }
         } else {

@@ -6,6 +6,7 @@
 //    • Planned/Rest (default) — compact stacked layout,
 //    • Completed/Modified — route thumbnail + planned stats on top, divider,
 //      actual stats from `day.linkedRun` underneath, accent-blue bottom stroke.
+//    • Rest day with a run: the rest layout with the run's stats underneath.
 //    • Missed — Greyed out planned layout.
 
 import SwiftUI
@@ -44,8 +45,15 @@ struct WorkoutCard: View {
             }
         case .missed:
             plannedLayout(textColor: AppColor.textMissed)
-        case .planned, .rest:
+        case .planned:
             plannedLayout(textColor: AppColor.textPrimary)
+        case .rest:
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                plannedLayout(textColor: AppColor.textPrimary)
+                if let run = day.linkedRun {
+                    actualSection(run)
+                }
+            }
         }
     }
 
@@ -128,9 +136,7 @@ struct WorkoutCard: View {
 
     private var effectiveStatus: PlanDay.Status {
         // Rest workouts always render as .rest regardless of any DB-reported
-        // status (e.g. `modified` because the athlete ran on a rest day is
-        // surfaced via the stroke colour route choice below, not here — see
-        // `strokeColor`).
+        // status, e.g. `modified` because the athlete ran on a rest day.
         if day.workout.type == .rest { return .rest }
         return day.status ?? .planned
     }
@@ -274,6 +280,14 @@ struct WorkoutCard: View {
         notes: nil,
         status: .rest
     )
+    let restWithRun = PlanDay(
+        date: rest.date,
+        workout: rest.workout,
+        notes: nil,
+        status: .modified,
+        runId: completedRun.id,
+        linkedRun: completedRun
+    )
 
     ScrollView {
         VStack(spacing: 12) {
@@ -281,6 +295,7 @@ struct WorkoutCard: View {
             WorkoutCard(day: completed)
             WorkoutCard(day: missed)
             WorkoutCard(day: rest)
+            WorkoutCard(day: restWithRun)
         }
         .padding()
     }
