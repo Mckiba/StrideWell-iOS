@@ -15,7 +15,7 @@ struct LoadingStateView: View {
     var body: some View {
         VStack(spacing: Spacing.md) {
             Spacer()
-            ProgressView()
+            RunnerLoader(width: 110, drawTime: 2)
             Text(message)
                 .font(.cardBody)
                 .foregroundStyle(.secondary)

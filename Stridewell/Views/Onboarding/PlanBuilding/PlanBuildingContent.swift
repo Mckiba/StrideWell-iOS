@@ -17,10 +17,7 @@ struct PlanBuildingContent: View {
         VStack(spacing: 28) {
             Spacer()
 
-            Image(systemName: "sparkles")
-                .font(.system(size: 72))
-                .foregroundStyle(.tint)
-                .symbolEffect(.variableColor.iterative, isActive: errorMessage == nil)
+            RunnerLoader(isActive: errorMessage == nil)
 
             VStack(spacing: 8) {
                 Text(title)
@@ -43,9 +40,6 @@ struct PlanBuildingContent: View {
                         .controlSize(.regular)
                 }
                 .transition(.opacity)
-            } else {
-                ProgressView()
-                    .transition(.opacity)
             }
 
             Spacer()

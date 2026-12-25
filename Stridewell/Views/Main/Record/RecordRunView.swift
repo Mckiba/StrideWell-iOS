@@ -7,7 +7,6 @@
 //
 
 import SwiftUI
-import UIKit
 
 struct RecordScreen: View {
 
@@ -15,11 +14,11 @@ struct RecordScreen: View {
 
     var body: some View {
         RunStartView(workout: nil)
+            // Keeps the buttons clear of the tab bar.
+            .safeAreaPadding(.bottom, 12)
             // The app turns dark with it, for light text in the status bar.
             .onAppear { store.showsRecordPage = true }
             .onDisappear { store.showsRecordPage = false }
-            // On iPhone the page opens from More, which has its own back button.
-            .toolbarVisibility(UIDevice.current.userInterfaceIdiom == .phone ? .hidden : .automatic, for: .tabBar)
     }
 }
 
