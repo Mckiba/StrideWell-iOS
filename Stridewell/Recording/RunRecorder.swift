@@ -451,7 +451,7 @@ final class RunRecorder {
 // MARK: - Finished run
 
 extension PendingRun {
-    init(session: RunSession, tracker: RunTracker, weightKg: Double?) {
+    init(session: RunSession, tracker: RunTracker, weightKg: Double?, uploadsToStrava: Bool = false) {
         let coordinates = tracker.points.map {
             CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
         }
@@ -459,7 +459,8 @@ extension PendingRun {
             userId: session.userId,
             title: session.title,
             polyline: PolylineEncoder.encode(coordinates),
-            request: RecordedRunRequest(session: session, tracker: tracker, weightKg: weightKg),
+            request: RecordedRunRequest(session: session, tracker: tracker, weightKg: weightKg,
+                                        uploadsToStrava: uploadsToStrava),
             rejection: nil
         )
     }

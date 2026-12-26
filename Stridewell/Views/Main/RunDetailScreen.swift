@@ -32,6 +32,9 @@ struct RunDetailScreen: View {
     @State private var sheetDragOffset: CGFloat = 0
     @State private var didAutoCollapseFromPull = false
     @State private var cityLabel:       String?          = nil
+    @State private var stravaUpload:    StravaUpload?    = nil
+    @State private var isAskingStrava = false
+    @State private var stravaFailed = false
 
     // Overlay is visible only when the sheet is at mid detent.
     private var showOverlay: Bool {
@@ -64,6 +67,7 @@ struct RunDetailScreen: View {
             }
         }
         .task { await loadAll() }
+        .task(id: stravaUpload?.status) { await followStravaUpload() }
     }
 
     // MARK: - Map Layer
@@ -267,7 +271,17 @@ struct RunDetailScreen: View {
             Text(run.title ?? run.sport_type.replacingOccurrences(of: "_", with: " ").capitalized)
                 .font(.title3.bold())
 
-            RunSourceLabel(provider: run.provider, device: run.device_name)
+            if let stravaUpload {
+                RunStravaStatus(
+                    upload: stravaUpload,
+                    hasRoute: run.route?.summary_polyline?.isEmpty == false,
+                    isBusy: isAskingStrava,
+                    didFail: stravaFailed,
+                    onUpload: { Task { await uploadToStrava() } }
+                )
+            } else {
+                RunSourceLabel(provider: run.provider, device: run.device_name)
+            }
 
             // City
             if let city = cityLabel {
@@ -426,6 +440,7 @@ struct RunDetailScreen: View {
         switch detail {
         case .success(let r):
             detailState = .loaded(r)
+            stravaUpload = r.run.strava_upload
             geocodeStart(r.run.start_latlng)
         case .failure(_, let msg):
             detailState = .error(msg)
@@ -437,6 +452,40 @@ struct RunDetailScreen: View {
             analysisState  = .loaded(r.analysisData)
         case .failure(let status, _):
             analysisState  = status == 404 ? .empty : .error("Analysis unavailable")
+        }
+    }
+
+    // MARK: - Strava Upload
+
+    private func uploadToStrava() async {
+        isAskingStrava = true
+        stravaFailed = false
+        defer { isAskingStrava = false }
+
+        let isAllowed = await settingsStore.allowStravaUploads(apiClient: apiClient) {
+            await StravaOAuthHelper.authenticate(uploads: true)
+        }
+        if isAllowed == false {
+            stravaUpload = StravaUpload(status: "failed", error: "permission")
+            return
+        }
+        switch await apiClient.uploadToStrava(runId: run.id) {
+        case .success(let response): stravaUpload = response.strava_upload
+        case .failure:               stravaFailed = true
+        }
+    }
+
+    /// Looks again until the upload has ended. It usually takes a few seconds.
+    private func followStravaUpload() async {
+        guard stravaUpload?.status == "pending" else { return }
+        for _ in 0..<20 {
+            try? await Task.sleep(for: .seconds(3))
+            guard !Task.isCancelled else { return }
+            if case .success(let response) = await apiClient.runDetail(runId: run.id),
+               response.run.strava_upload?.status != "pending" {
+                stravaUpload = response.run.strava_upload
+                return
+            }
         }
     }
 

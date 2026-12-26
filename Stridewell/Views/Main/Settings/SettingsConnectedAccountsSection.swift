@@ -135,10 +135,7 @@ struct SettingsConnectedAccountsSection: View {
     }
 
     private func connectedSubtitle(scope: String?) -> String {
-        if let scope {
-            return "Connected (\(scope))"
-        }
-        return "Connected"
+        scope?.contains("activity:write") == true ? "Connected. Recorded runs can be uploaded." : "Connected"
     }
 }
 

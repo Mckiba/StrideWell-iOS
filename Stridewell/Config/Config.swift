@@ -31,14 +31,16 @@ enum Config {
     static let stravaRedirectURI = "stridewell://localhost"
     static let stravaClientId = "270877"   // replace before release
 
-    static var stravaAuthURL: URL? {
+    /// Strava's sign-in page. `uploads` also asks to add runs to the athlete's
+    /// account, and always shows the page, since they may have said no before.
+    static func stravaAuthURL(uploads: Bool) -> URL? {
         var components = URLComponents(string: "https://www.strava.com/oauth/authorize")
         components?.queryItems = [
             URLQueryItem(name: "client_id",       value: stravaClientId),
             URLQueryItem(name: "response_type",   value: "code"),
             URLQueryItem(name: "redirect_uri",    value: stravaRedirectURI),
-            URLQueryItem(name: "approval_prompt", value: "auto"),
-            URLQueryItem(name: "scope",           value: "activity:read_all"),
+            URLQueryItem(name: "approval_prompt", value: uploads ? "force" : "auto"),
+            URLQueryItem(name: "scope",           value: uploads ? "activity:read_all,activity:write" : "activity:read_all"),
         ]
         return components?.url
     }

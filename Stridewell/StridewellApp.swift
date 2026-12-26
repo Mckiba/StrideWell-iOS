@@ -157,7 +157,7 @@ struct StridewellApp: App {
                         homeCardsStore.reset()
                         nextPlanStore.reset()
                         recordRunStore.signedOut()
-                        settingsStore.forgetWeight()
+                        settingsStore.forgetAthlete()
                         if let previousUserId {
                             HeatmapCache().clearAll(userId: previousUserId)
                         }

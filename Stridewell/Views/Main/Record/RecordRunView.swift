@@ -55,19 +55,20 @@ struct RecordRunView: View {
             case .paused:
                 RunPausedView(onSave: {
                     recorder.finish()
-                    save()
+                    // Too short to send without asking. The run's page still can.
+                    save(uploadsToStrava: false)
                 })
             case .finished:
-                RunSummaryView(onSave: save)
+                RunSummaryView(onSave: { save(uploadsToStrava: $0) })
             case .recovered(let closedAt):
                 RunRecoveredView(closedAt: closedAt)
             }
         }
     }
 
-    private func save() {
+    private func save(uploadsToStrava: Bool) {
         Task {
-            await store.save(weightKg: settingsStore.calorieWeightKg) {
+            await store.save(weightKg: settingsStore.calorieWeightKg, uploadsToStrava: uploadsToStrava) {
                 await store.uploads.upload(apiClient: apiClient, userId: { authStore.userId })
             }
         }

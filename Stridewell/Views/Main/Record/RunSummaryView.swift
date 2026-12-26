@@ -12,14 +12,17 @@ struct RunSummaryView: View {
 
     @Environment(\.recordRunStore) private var store
     @Environment(\.settingsStore) private var settingsStore
+    @Environment(\.apiClient) private var apiClient
 
     @AppStorage("Record.mapLook") private var look = RunMapLook.standard
     @State private var camera = RunMapCamera(logo: CGPoint(x: 14, y: 64))
     @State private var asksForWeight = false
 
-    let onSave: () -> Void
+    /// Gets whether the run also goes to Strava.
+    let onSave: (Bool) -> Void
 
     private var recorder: RunRecorder { store.recorder }
+    private var hasRoute: Bool { recorder.path.contains { $0.count > 1 } }
 
     var body: some View {
         if let session = recorder.session, let tracker = recorder.tracker {
@@ -27,23 +30,36 @@ struct RunSummaryView: View {
                 session: session,
                 metrics: recorder.metrics,
                 laps: tracker.laps,
-                hasRoute: recorder.path.contains { $0.count > 1 },
+                hasRoute: hasRoute,
                 weightKg: settingsStore.calorieWeightKg,
                 isSaving: store.isSaving,
                 saveFailed: store.saveFailed,
+                strava: hasRoute ? settingsStore.stravaUploadChoice : nil,
                 format: RunFormat(unit: settingsStore.unitSystem),
                 onShowCalories: showCalories,
-                onSave: onSave,
+                onChangeStrava: changeStrava,
+                onSave: { onSave(hasRoute && settingsStore.stravaUploadChoice == .on) },
                 onDiscard: { store.discard() }
             ) {
                 RunMapView(path: recorder.path, showsPosition: false, look: look, camera: camera)
             }
             .onAppear { camera.show(recorder.path, covered: 36) }
+            .task {
+                if settingsStore.uploadsToStrava { await settingsStore.loadStravaStatus(apiClient: apiClient) }
+            }
             .sheet(isPresented: $asksForWeight) {
                 RunWeightSheet(weightKg: settingsStore.weightKg, unit: settingsStore.unitSystem) {
                     settingsStore.weightKg = $0
                     settingsStore.estimatesCalories = true
                 }
+            }
+        }
+    }
+
+    private func changeStrava(_ isOn: Bool) {
+        Task {
+            await settingsStore.setUploadsToStrava(isOn, apiClient: apiClient) {
+                await StravaOAuthHelper.authenticate(uploads: true)
             }
         }
     }
@@ -67,8 +83,11 @@ struct RunSummaryContent<MapContent: View>: View {
     let weightKg: Double?
     let isSaving: Bool
     let saveFailed: Bool
+    /// Nil for a run Strava can't take.
+    var strava: SettingsStore.StravaUploadChoice?
     let format: RunFormat
     var onShowCalories: () -> Void = {}
+    var onChangeStrava: (Bool) -> Void = { _ in }
     var onSave: () -> Void = {}
     var onDiscard: () -> Void = {}
     @State var asksToDiscard = false
@@ -151,6 +170,11 @@ struct RunSummaryContent<MapContent: View>: View {
                     .foregroundStyle(RecordColor.red)
                     .multilineTextAlignment(.center)
             }
+            if let strava {
+                RunStravaSwitch(choice: strava, onChange: onChangeStrava)
+                    .disabled(isSaving)
+                    .padding(.bottom, 4)
+            }
             Button(action: onSave) {
                 if isSaving {
                     ProgressView().tint(RecordColor.buttonText)
@@ -159,11 +183,14 @@ struct RunSummaryContent<MapContent: View>: View {
                 }
             }
             .buttonStyle(RecordPillStyle())
-            .disabled(isSaving)
+            .disabled(isSaving || strava == .asking)
             .accessibilityLabel(isSaving ? "Saving" : "Save \(session.sport.noun)")
         }
         .padding(EdgeInsets(top: 12, leading: 24, bottom: 8, trailing: 24))
         .background(RecordColor.background.ignoresSafeArea())
+        .overlay(alignment: .top) {
+            if strava != nil { Rectangle().fill(RecordColor.separator).frame(height: 1) }
+        }
     }
 
     // MARK: - Totals
@@ -318,18 +345,20 @@ private struct RunTable: View {
 
 #if DEBUG
 private func summaryPreview(session: RunSession = .sample, hasRoute: Bool = true, weightKg: Double? = 70,
-                            saveFailed: Bool = false) -> some View {
+                            saveFailed: Bool = false, strava: SettingsStore.StravaUploadChoice? = .off) -> some View {
     let tracker = RunTracker.sample
     return RunSummaryContent(
         session: session, metrics: tracker.metrics(at: 3265), laps: tracker.laps, hasRoute: hasRoute,
-        weightKg: weightKg, isSaving: false, saveFailed: saveFailed, format: RunFormat(unit: .imperial)
+        weightKg: weightKg, isSaving: false, saveFailed: saveFailed, strava: strava,
+        format: RunFormat(unit: .imperial)
     ) {
         Color(hex: "#22304D")
     }
 }
 
 #Preview("From a workout") { summaryPreview() }
-#Preview("No route or calories") { summaryPreview(hasRoute: false, weightKg: nil, saveFailed: true) }
+#Preview("Strava refused") { summaryPreview(strava: .refused) }
+#Preview("No route or calories") { summaryPreview(hasRoute: false, weightKg: nil, saveFailed: true, strava: nil) }
 #Preview("With a goal") {
     summaryPreview(session: RunSession(
         id: UUID(), userId: "user_1", startedAt: Date(), timezone: "UTC", sport: .walk, workout: nil,
