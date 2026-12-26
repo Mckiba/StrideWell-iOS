@@ -50,6 +50,10 @@ final class RunLiveActivity: RunLockScreen {
         }
     }
 
+    func settle() async {
+        await lastChange?.value
+    }
+
     private func change(_ change: @escaping () async -> Void) {
         let previous = lastChange
         lastChange = Task {

@@ -67,7 +67,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Recording/LockScreen/RunActivityAttributes.swift,
-				Recording/LockScreen/ToggleRunPause.swift,
+				Recording/LockScreen/SetRunPaused.swift,
 				"Resources/Fonts/SofiaSans-Bold.ttf",
 				"Resources/Fonts/SofiaSans-Medium.ttf",
 				"Resources/Fonts/SofiaSans-Regular.ttf",

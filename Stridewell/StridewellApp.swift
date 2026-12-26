@@ -135,7 +135,7 @@ struct StridewellApp: App {
         )
         _authStore = State(wrappedValue: store)
         let recorder = RunRecorder(sensors: PhoneSensors(), lockScreen: RunLiveActivity())
-        ToggleRunPause.toggle = { recorder.togglePause() }
+        SetRunPaused.action = { await recorder.setPaused($0) }
         _recordRunStore = State(wrappedValue: RecordRunStore(recorder: recorder, uploads: RunUploadStore()))
         apiClient = client
         heatmapViewModel = HeatmapViewModel(apiClient: client)
