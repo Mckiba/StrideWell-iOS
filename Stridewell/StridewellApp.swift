@@ -172,7 +172,7 @@ struct StridewellApp: App {
                         }
                     }
                 }
-                .preferredColorScheme(recordRunStore.showsRecordPage ? .dark : settingsStore.appTheme.colorScheme)
+                .preferredColorScheme(settingsStore.appTheme.colorScheme)
                 .environment(\.authStore, authStore)
                 .environment(\.apiClient, apiClient)
                 .environment(\.onboardingStore, onboardingStore)

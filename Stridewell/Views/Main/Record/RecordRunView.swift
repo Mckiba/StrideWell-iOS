@@ -10,15 +10,10 @@ import SwiftUI
 
 struct RecordScreen: View {
 
-    @Environment(\.recordRunStore) private var store
-
     var body: some View {
         RunStartView(workout: nil)
             // Keeps the buttons clear of the tab bar.
             .safeAreaPadding(.bottom, 12)
-            // The app turns dark with it, for light text in the status bar.
-            .onAppear { store.showsRecordPage = true }
-            .onDisappear { store.showsRecordPage = false }
     }
 }
 
@@ -39,7 +34,6 @@ struct RecordRunView: View {
             RecordColor.background.ignoresSafeArea()
             content
         }
-        .preferredColorScheme(.dark)
         .interactiveDismissDisabled()
         .onAppear { AppDelegate.isPortraitOnly = true }
         .onDisappear { AppDelegate.isPortraitOnly = false }

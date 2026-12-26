@@ -13,7 +13,7 @@ struct RunSummaryView: View {
     @Environment(\.recordRunStore) private var store
     @Environment(\.settingsStore) private var settingsStore
 
-    @AppStorage("Record.mapLook") private var look = RunMapLook.night
+    @AppStorage("Record.mapLook") private var look = RunMapLook.standard
     @State private var camera = RunMapCamera(logo: CGPoint(x: 14, y: 64))
     @State private var asksForWeight = false
 
@@ -44,7 +44,6 @@ struct RunSummaryView: View {
                     settingsStore.weightKg = $0
                     settingsStore.estimatesCalories = true
                 }
-                .preferredColorScheme(.dark)
             }
         }
     }
@@ -139,7 +138,7 @@ struct RunSummaryContent<MapContent: View>: View {
                 .frame(maxWidth: .infinity)
                 .disabled(isSaving)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
         .padding(EdgeInsets(top: 30, leading: 24, bottom: 24, trailing: 24))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -154,7 +153,7 @@ struct RunSummaryContent<MapContent: View>: View {
             }
             Button(action: onSave) {
                 if isSaving {
-                    ProgressView().tint(RecordColor.background)
+                    ProgressView().tint(RecordColor.buttonText)
                 } else {
                     Text("Save \(session.sport.noun.capitalized)")
                 }
@@ -222,6 +221,7 @@ struct RunSummaryContent<MapContent: View>: View {
             if verdict.isDone {
                 Image(systemName: "checkmark")
                     .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
                     .frame(width: 30, height: 30)
                     .background(RecordColor.blue, in: Circle())
                     .accessibilityHidden(true)
@@ -302,13 +302,13 @@ private struct RunTable: View {
                     .font(isHeader
                           ? .sofiaSans(size: 15, weight: .medium)
                           : .sofiaSans(size: 17, weight: column == boldColumn ? .bold : .medium).monospacedDigit())
-                    .foregroundStyle(isHeader ? RecordColor.label : .white)
+                    .foregroundStyle(isHeader ? RecordColor.label : RecordColor.text)
                     .frame(maxWidth: .infinity, alignment: column == 0 ? .leading : .trailing)
             }
         }
         .padding(.vertical, isHeader ? 6 : 11)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(isHeader ? RecordColor.line : RecordColor.raised).frame(height: 1)
+            Rectangle().fill(isHeader ? RecordColor.line : RecordColor.separator).frame(height: 1)
         }
         .accessibilityElement(children: .combine)
     }

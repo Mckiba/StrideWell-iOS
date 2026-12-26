@@ -22,7 +22,7 @@ struct RunStartView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
 
-    @AppStorage("Record.mapLook") private var look = RunMapLook.night
+    @AppStorage("Record.mapLook") private var look = RunMapLook.standard
     @State private var camera = RunMapCamera(covered: 260)
     @State private var goalKind: RunGoal.Kind?
     @State private var warnsAboutSignal = false
@@ -68,7 +68,6 @@ struct RunStartView: View {
         .overlay(alignment: .topLeading) {
             if workout != nil, recorder.locationAccess != .precise || asksForMotion { closeButton.padding(14) }
         }
-        .environment(\.colorScheme, .dark)
         .onAppear {
             isVisible = true
             asksForMotion = recorder.sensors.shouldAskForMotion
@@ -238,7 +237,7 @@ struct RunStartContent<MapContent: View>: View {
                                 .foregroundStyle(RecordColor.label)
                             Text(format.goalValue(goal))
                                 .font(.sofiaSans(size: 20, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(RecordColor.text)
                         }
                         Spacer(minLength: 0)
                     }
@@ -276,7 +275,7 @@ struct RunStartContent<MapContent: View>: View {
                     .foregroundStyle(RecordColor.link)
                 Text(title)
                     .font(.sofiaSans(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(RecordColor.text)
             }
             .frame(maxWidth: .infinity, minHeight: 60)
             .contentShape(Rectangle())
@@ -333,7 +332,7 @@ struct RunWorkoutCard: View {
                         .font(.sofiaSans(size: 14))
                 }
             }
-            .foregroundStyle(RecordColor.background)
+            .foregroundStyle(RecordColor.ink)
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             if isPicked {
@@ -382,7 +381,7 @@ struct RunWeakSignalView: View {
                         Button("Start Anyway", action: onStart).buttonStyle(RecordPillStyle(kind: .grey))
                     }
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(RecordColor.text)
                 .padding(EdgeInsets(top: 28, leading: 24, bottom: 8, trailing: 24))
             }
         }
@@ -403,7 +402,7 @@ private struct StartPreview: View {
         RunStartContent(
             workout: workout, suggestion: workout == nil ? .sample : nil, isSuggestionPicked: picked, goal: goal,
             sport: $sport, signal: .strong, format: RunFormat(unit: .imperial), camera: RunMapCamera(),
-            look: .constant(.night)
+            look: .constant(.standard)
         ) {
             Color(hex: "#22304D").ignoresSafeArea()
         }

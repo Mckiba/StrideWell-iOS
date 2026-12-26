@@ -42,8 +42,6 @@ final class RecordRunStore {
     /// The recorder covers the app from the start of a run until it is dealt
     /// with, and from the start screen when it was opened from a workout.
     var isPresented = false
-    /// The Record page is on screen. Its map is dark in either theme.
-    var showsRecordPage = false
     private(set) var saved: SavedRun?
     private(set) var isSaving = false
     /// The run could not be written to the phone.

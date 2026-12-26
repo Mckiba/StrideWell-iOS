@@ -78,7 +78,7 @@ struct RunSavedContent: View {
             Spacer(minLength: 24)
             buttons
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
         .padding(.horizontal, 24)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

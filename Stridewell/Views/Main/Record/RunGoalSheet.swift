@@ -95,7 +95,7 @@ struct RunGoalSheet: View {
             }
             .buttonStyle(RecordPillStyle())
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
         .padding(EdgeInsets(top: 28, leading: 24, bottom: 8, trailing: 24))
         .frame(maxHeight: .infinity, alignment: .top)
         .presentationDetents([.height(500)])
@@ -111,9 +111,9 @@ struct RunGoalSheet: View {
         return Button { self.kind = kind } label: {
             Text(title)
                 .font(.sofiaSans(size: 17, weight: .bold))
-                .foregroundStyle(isOn ? RecordColor.background : .white)
+                .foregroundStyle(isOn ? RecordColor.buttonText : RecordColor.text)
                 .frame(maxWidth: .infinity, minHeight: 44)
-                .background(isOn ? RecordColor.light : .clear, in: RoundedRectangle(cornerRadius: 12))
+                .background(isOn ? RecordColor.button : .clear, in: RoundedRectangle(cornerRadius: 12))
                 .contentShape(Rectangle())
         }
         .accessibilityAddTraits(isOn ? .isSelected : [])

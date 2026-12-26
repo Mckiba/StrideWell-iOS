@@ -20,7 +20,7 @@ struct RunLiveView: View {
     @Environment(\.recordRunStore) private var store
     @Environment(\.settingsStore) private var settingsStore
 
-    @AppStorage("Record.mapLook") private var look = RunMapLook.night
+    @AppStorage("Record.mapLook") private var look = RunMapLook.standard
     @State private var camera = RunMapCamera(covered: 270)
 
     private var recorder: RunRecorder { store.recorder }
@@ -171,7 +171,7 @@ struct RunLiveContent<MapContent: View>: View {
             .accessibilityElement(children: .combine)
             Spacer()
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
         .padding(.horizontal, 14)
         .contentShape(Rectangle())
         .gesture(swipe)
@@ -244,7 +244,7 @@ struct RunLiveContent<MapContent: View>: View {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 36, weight: .medium))
                     .frame(width: 98, height: 98)
-                    .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+                    .overlay(Circle().strokeBorder(RecordColor.text, lineWidth: 3))
                     .contentShape(Circle())
             }
             .accessibilityLabel("Pause")
@@ -260,14 +260,14 @@ struct RunLiveContent<MapContent: View>: View {
                 .padding(.trailing, 24)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
     }
 
     private var dots: some View {
         HStack(spacing: 8) {
             ForEach(pages, id: \.self) { item in
                 Circle()
-                    .fill(item == page ? .white : RecordColor.handle)
+                    .fill(item == page ? RecordColor.text : RecordColor.handle)
                     .frame(width: 7, height: 7)
             }
         }
@@ -314,10 +314,10 @@ struct RunLiveContent<MapContent: View>: View {
     private var banner: some View {
         if showsTargetReached, let progress {
             bannerCard("checkmark.circle.fill", format.targetReached(progress.target),
-                       "Keep going, or pause to finish.", tint: Color(hex: "#4CC36B"))
+                       "Keep going, or pause to finish.", tint: RecordColor.green)
         } else if !isWritingToDisk {
             bannerCard("exclamationmark.triangle.fill", "Your iPhone may be full",
-                       "Keep Stridewell open until you save this run.", tint: Color(hex: "#FFB454"))
+                       "Keep Stridewell open until you save this run.", tint: RecordColor.amber)
         }
     }
 
@@ -332,9 +332,10 @@ struct RunLiveContent<MapContent: View>: View {
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
         .padding(18)
         .background(RecordColor.raised, in: RoundedRectangle(cornerRadius: 24))
+        .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
         .padding(.horizontal, 12)
         .transition(.move(edge: .top).combined(with: .opacity))
         .accessibilityElement(children: .combine)
@@ -348,7 +349,7 @@ private func livePreview(_ page: RunLivePage, expanded: Bool = false, reached: B
     RunLiveContent(
         metrics: .sample, progress: RunProgress(target: RunGoal(kind: .distance, value: 9656), metrics: .sample),
         signal: .strong, showsTargetReached: reached, weightKg: 70, format: RunFormat(unit: .imperial),
-        camera: RunMapCamera(), look: .constant(.night), page: .constant(page), isExpanded: expanded
+        camera: RunMapCamera(), look: .constant(.standard), page: .constant(page), isExpanded: expanded
     ) {
         Color(hex: "#22304D")
     }
