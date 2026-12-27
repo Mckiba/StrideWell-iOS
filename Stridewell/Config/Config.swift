@@ -9,15 +9,15 @@ enum Config {
 
     static var baseURL: URL {
         #if DEBUG
-        // The LAN address of the dev machine changes with the network, so allow an
-        // override without editing this file: pass `-api_base_url http://host:3000`
-        // in the scheme's launch arguments, or on the simulator with
+        // The dev machine's name, which stays the same on every network. For another
+        // server, pass `-api_base_url http://host:3000` in the scheme's launch
+        // arguments, or on the simulator with
         // `simctl launch <udid> com.stridewell -api_base_url http://localhost:3000`.
         if let override = UserDefaults.standard.string(forKey: "api_base_url"),
            let url = URL(string: override) {
             return url
         }
-        return URL(string: "http://10.174.25.59:3000")!
+        return URL(string: "http://McKibas-MacBook-Pro.local:3000")!
         #else
         return URL(string: "https://stridewell-api-production.up.railway.app")!
         #endif
