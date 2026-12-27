@@ -60,7 +60,7 @@ private struct RunAskLayout<Picture: View>: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
         .padding(.horizontal, 24)
         .padding(.bottom, 8)
         .background(RecordColor.background.ignoresSafeArea())
@@ -168,7 +168,7 @@ struct RunLocationOffView: View {
                 }
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
         .padding(EdgeInsets(top: 110, leading: 24, bottom: 8, trailing: 24))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(RecordColor.background.ignoresSafeArea())
@@ -219,7 +219,7 @@ struct RunPreciseOffView: View {
             }
             .padding(.top, 40)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
         .padding(.horizontal, 24)
         .padding(.bottom, 8)
         .background(RecordColor.background.ignoresSafeArea())

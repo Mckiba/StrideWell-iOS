@@ -15,7 +15,7 @@ struct RunPausedView: View {
     @Environment(\.settingsStore) private var settingsStore
     @Environment(\.planStore) private var planStore
 
-    @AppStorage("Record.mapLook") private var look = RunMapLook.night
+    @AppStorage("Record.mapLook") private var look = RunMapLook.standard
     @State private var camera = RunMapCamera(covered: 520, logo: CGPoint(x: 72, y: 26))
 
     let onSave: () -> Void
@@ -103,7 +103,7 @@ struct RunPausedContent<MapContent: View>: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("Paused")
                         .font(.sofiaSans(size: 26, weight: .heavy))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(RecordColor.text)
                         .accessibilityAddTraits(.isHeader)
                     Text(format.time(metrics.pausedFor ?? 0))
                         .font(.sofiaSans(size: 18).monospacedDigit())
@@ -152,7 +152,7 @@ struct RunPausedContent<MapContent: View>: View {
         VStack(spacing: 0) {
             Text(value)
                 .font(.sofiaSans(size: 44, weight: .bold).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(RecordColor.text)
             Text(label)
                 .font(.sofiaSans(size: 16))
                 .foregroundStyle(RecordColor.label)
@@ -240,13 +240,13 @@ struct HoldToFinishButton: View {
                 .overlay(
                     Circle().inset(by: 2)
                         .trim(from: 0, to: isHolding ? 1 : 0)
-                        .stroke(.white, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                        .stroke(RecordColor.text, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                 )
             Text(isHolding ? "Keep holding" : "Hold to finish")
                 .font(.sofiaSans(size: 16, weight: .semibold))
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -287,7 +287,7 @@ private func pausedPreview(_ metrics: RunMetrics = .sample, target: RunGoal? = R
     RunPausedContent(
         metrics: metrics, progress: target.map { RunProgress(target: $0, metrics: metrics) }, sport: .run,
         weightKg: 70, countsAsWorkout: true, format: RunFormat(unit: .imperial), camera: RunMapCamera(),
-        look: .constant(.night), question: question
+        look: .constant(.standard), question: question
     ) {
         Color(hex: "#22304D")
     }

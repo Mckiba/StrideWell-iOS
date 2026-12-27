@@ -135,7 +135,7 @@ struct StridewellApp: App {
         )
         _authStore = State(wrappedValue: store)
         let recorder = RunRecorder(sensors: PhoneSensors(), lockScreen: RunLiveActivity())
-        ToggleRunPause.toggle = { recorder.togglePause() }
+        SetRunPaused.action = { await recorder.setPaused($0) }
         _recordRunStore = State(wrappedValue: RecordRunStore(recorder: recorder, uploads: RunUploadStore()))
         apiClient = client
         heatmapViewModel = HeatmapViewModel(apiClient: client)
@@ -157,7 +157,7 @@ struct StridewellApp: App {
                         homeCardsStore.reset()
                         nextPlanStore.reset()
                         recordRunStore.signedOut()
-                        settingsStore.forgetWeight()
+                        settingsStore.forgetAthlete()
                         if let previousUserId {
                             HeatmapCache().clearAll(userId: previousUserId)
                         }
@@ -172,7 +172,7 @@ struct StridewellApp: App {
                         }
                     }
                 }
-                .preferredColorScheme(recordRunStore.showsRecordPage ? .dark : settingsStore.appTheme.colorScheme)
+                .preferredColorScheme(settingsStore.appTheme.colorScheme)
                 .environment(\.authStore, authStore)
                 .environment(\.apiClient, apiClient)
                 .environment(\.onboardingStore, onboardingStore)

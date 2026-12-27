@@ -213,7 +213,7 @@ struct SettingsScreen: View {
 
     private func connectStrava() async {
         settingsStore.setConnecting()
-        guard let code = await StravaOAuthHelper.authenticate() else {
+        guard let code = await StravaOAuthHelper.authenticate(uploads: settingsStore.uploadsToStrava) else {
             await settingsStore.loadStravaStatus(apiClient: apiClient)
             return
         }

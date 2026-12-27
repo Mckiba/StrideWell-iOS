@@ -2,38 +2,54 @@
 //  RecordStyle.swift
 //  Stridewell
 //
-//  Colours, buttons and small pieces shared by the recording screens, which
-//  are dark in both appearances so they read well outdoors.
+//  Colours, buttons and small pieces shared by the recording screens.
 //
 
 import CoreLocation
 import SwiftUI
 
 enum RecordColor {
-    static let background = Color(hex: "#161815")
-    static let tile       = Color(hex: "#222520")
-    static let raised     = Color(hex: "#2A2D28")
-    static let grey       = Color(hex: "#333532")
-    static let handle     = Color(hex: "#5B5E58")
-    static let line       = Color(hex: "#3B3E38")
-    static let light      = Color(hex: "#F5F5F5")
-    static let label      = Color(hex: "#A9ACA6")
-    static let body       = Color(hex: "#CFD2CC")
+    static let background = color(light: "#FFFFFF", dark: "#161815")
+    static let tile       = color(light: "#F2F3F0", dark: "#222520")
+    /// Cards and questions over the map or the page.
+    static let raised     = color(light: "#FFFFFF", dark: "#2A2D28")
+    static let grey       = color(light: "#E7E9E4", dark: "#333532")
+    static let handle     = color(light: "#BFC2BB", dark: "#5B5E58")
+    static let line       = color(light: "#D5D8D1", dark: "#3B3E38")
+    static let separator  = color(light: "#E9EBE6", dark: "#2A2D28")
+    static let text       = color(light: "#161815", dark: "#FFFFFF")
+    static let body       = color(light: "#42453F", dark: "#CFD2CC")
+    static let label      = color(light: "#666A62", dark: "#A9ACA6")
+    static let button     = color(light: "#161815", dark: "#F5F5F5")
+    static let buttonText = color(light: "#FFFFFF", dark: "#161815")
+    static let link       = color(light: "#1C69DB", dark: "#7DB1FF")
+    static let red        = color(light: "#C5281C", dark: "#FF8478")
+    static let redFill    = color(light: "#FCE9E6", dark: "#3A2422")
+    static let green      = color(light: "#1E8E3E", dark: "#4CC36B")
+    static let amber      = color(light: "#B86200", dark: "#FFB454")
+    static let mapButton  = color(light: "#FFFFFF", dark: "#2C364E")
+    static let mapSymbol  = color(light: "#1D2536", dark: "#FFFFFF")
+    static let scrim      = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? .black.withAlphaComponent(0.7) : .black.withAlphaComponent(0.5) })
+
+    // The same in both appearances.
     static let blue       = Color(hex: "#3684FC")
-    static let link       = Color(hex: "#7DB1FF")
-    static let red        = Color(hex: "#FF8478")
-    static let redFill    = Color(hex: "#3A2422")
-    static let mapButton  = Color(hex: "#2C364E")
     static let chip       = Color(hex: "#E4E7EE")
+    /// Text on the chip and the workout card, which are always light.
+    static let ink        = Color(hex: "#161815")
+
+    private static func color(light: String, dark: String) -> Color {
+        Color(uiColor: UIColor { UIColor(hex: $0.userInterfaceStyle == .dark ? dark : light) })
+    }
 }
 
 // MARK: - Buttons
 
 /// Full-width button at the bottom of a recording screen.
 struct RecordPillStyle: ButtonStyle {
-    enum Kind { case light, grey, red }
+    enum Kind { case main, grey, red }
 
-    var kind = Kind.light
+    var kind = Kind.main
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -48,7 +64,7 @@ struct RecordPillStyle: ButtonStyle {
 
     private var background: Color {
         switch kind {
-        case .light: return RecordColor.light
+        case .main:  return RecordColor.button
         case .grey:  return RecordColor.grey
         case .red:   return RecordColor.redFill
         }
@@ -56,8 +72,8 @@ struct RecordPillStyle: ButtonStyle {
 
     private var foreground: Color {
         switch kind {
-        case .light: return RecordColor.background
-        case .grey:  return .white
+        case .main:  return RecordColor.buttonText
+        case .grey:  return RecordColor.text
         case .red:   return RecordColor.red
         }
     }
@@ -84,10 +100,10 @@ struct MapCircleLabel: View {
     var body: some View {
         Image(systemName: systemImage)
             .font(.system(size: 19, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(RecordColor.mapSymbol)
             .frame(width: 48, height: 48)
             .background(RecordColor.mapButton.opacity(0.94), in: Circle())
-            .overlay(Circle().strokeBorder(.white.opacity(0.14)))
+            .overlay(Circle().strokeBorder(RecordColor.mapSymbol.opacity(0.14)))
             .contentShape(Circle())
     }
 }
@@ -108,7 +124,7 @@ struct RecordCircleLabel: View {
                 .background(fill, in: Circle())
             Text(title)
                 .font(.sofiaSans(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(RecordColor.text)
         }
         .contentShape(Rectangle())
     }
@@ -116,7 +132,7 @@ struct RecordCircleLabel: View {
 
 // MARK: - Panels
 
-/// Dark sheet attached to the bottom edge.
+/// Sheet attached to the bottom edge.
 struct RecordPanel<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -140,12 +156,12 @@ struct RecordDialog<Header: View, Buttons: View>: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Color.black.opacity(0.7).ignoresSafeArea()
+            RecordColor.scrim.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
                 header
                 Text(title)
                     .font(.sofiaSans(size: 26, weight: .heavy))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(RecordColor.text)
                     .padding(.horizontal, 4)
                     .padding(.bottom, 8)
                     .accessibilityAddTraits(.isHeader)
@@ -218,7 +234,7 @@ struct RunStatValue: View {
                     .font(.sofiaSans(size: unitSize, weight: .semibold))
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(RecordColor.text)
     }
 }
 
@@ -261,7 +277,7 @@ struct GPSChip: View {
             Text(text)
                 .font(.sofiaSans(size: 15, weight: .semibold))
         }
-        .foregroundStyle(RecordColor.background)
+        .foregroundStyle(RecordColor.ink)
         .padding(.horizontal, 10)
         .frame(height: 30)
         .background(RecordColor.chip.opacity(0.94), in: RoundedRectangle(cornerRadius: 8))

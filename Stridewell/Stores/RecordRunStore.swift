@@ -42,8 +42,6 @@ final class RecordRunStore {
     /// The recorder covers the app from the start of a run until it is dealt
     /// with, and from the start screen when it was opened from a workout.
     var isPresented = false
-    /// The Record page is on screen. Its map is dark in either theme.
-    var showsRecordPage = false
     private(set) var saved: SavedRun?
     private(set) var isSaving = false
     /// The run could not be written to the phone.
@@ -109,12 +107,14 @@ final class RecordRunStore {
 
     /// Writes the run to the phone, then waits a moment for the backend so the
     /// last screen can say what it made of the run.
-    func save(weightKg: Double?, wait: Duration = .seconds(4), upload: @escaping () async -> Void) async {
+    func save(weightKg: Double?, uploadsToStrava: Bool = false, wait: Duration = .seconds(4),
+              upload: @escaping () async -> Void) async {
         guard !isSaving, let session = recorder.session, let tracker = recorder.tracker else { return }
         isSaving = true
         defer { isSaving = false }
 
-        let run = PendingRun(session: session, tracker: tracker, weightKg: weightKg)
+        let run = PendingRun(session: session, tracker: tracker, weightKg: weightKg,
+                             uploadsToStrava: uploadsToStrava)
         do {
             try uploads.add(run)
             saveFailed = false

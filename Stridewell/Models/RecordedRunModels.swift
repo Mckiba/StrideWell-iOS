@@ -29,6 +29,8 @@ nonisolated struct RecordedRunRequest: Codable, Equatable, Sendable {
         let dist: [Double]
         let alt: [Double?]?
         let cadence: [Double?]?
+        /// What measured `alt`: "barometer" or "gps".
+        var alt_source: String? = nil
     }
 
     let id: String
@@ -47,6 +49,8 @@ nonisolated struct RecordedRunRequest: Codable, Equatable, Sendable {
     let laps: [Lap]
     let pauses: [[Double]]
     let track: Track
+    /// Missing when the athlete did not ask for it.
+    var upload_to_strava: Bool? = nil
 }
 
 struct RecordedRunResponse: Codable {
@@ -69,7 +73,7 @@ nonisolated extension RecordedRunRequest {
     static let maxPoints = 100_000
     static let maxPauses = 5_000
 
-    init(session: RunSession, tracker: RunTracker, weightKg: Double?) {
+    init(session: RunSession, tracker: RunTracker, weightKg: Double?, uploadsToStrava: Bool = false) {
         let metrics = tracker.metrics(at: tracker.finishedAt ?? tracker.latest)
         let altitudes = tracker.altitudes()
         let kept = Self.kept(count: tracker.points.count, limit: Self.maxPoints)
@@ -108,8 +112,10 @@ nonisolated extension RecordedRunRequest {
             lng: points.map { Self.round($0.longitude, 6) },
             dist: points.map { Self.round($0.distance, 1) },
             alt: hasAltitude ? kept.map { index in altitudes[index].map { Self.round($0, 1) } } : nil,
-            cadence: hasCadence ? points.map { $0.cadence.map { $0.rounded() } } : nil
+            cadence: hasCadence ? points.map { $0.cadence.map { $0.rounded() } } : nil,
+            alt_source: hasAltitude ? (tracker.usesBarometer ? "barometer" : "gps") : nil
         )
+        upload_to_strava = uploadsToStrava ? true : nil
     }
 
     /// Evenly spaced indexes, always with the first and the last.

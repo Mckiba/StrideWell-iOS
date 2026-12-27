@@ -54,6 +54,61 @@ final class SettingsStore {
 
     private(set) var stravaState: StravaState = .loading
 
+    // MARK: - Strava Uploads
+
+    enum StravaUploadChoice: Equatable {
+        case off, on
+        /// Waiting for Strava.
+        case asking
+        /// The athlete wants it, but Strava has no permission from them.
+        case refused
+    }
+
+    /// Whether the athlete asked for recorded runs to go to Strava.
+    private(set) var uploadsToStrava: Bool {
+        didSet { UserDefaults.standard.set(uploadsToStrava, forKey: Self.uploadsToStravaKey) }
+    }
+
+    /// Strava's answer; nil until it is known.
+    private(set) var canUploadToStrava: Bool?
+
+    private var isAskingStrava = false
+    private var wasRefusedByStrava = false
+
+    var stravaUploadChoice: StravaUploadChoice {
+        if isAskingStrava { return .asking }
+        if uploadsToStrava { return canUploadToStrava == false ? .refused : .on }
+        return wasRefusedByStrava ? .refused : .off
+    }
+
+    /// Turning it on asks for permission when it is missing. `authenticate` shows
+    /// Strava's page and returns its code.
+    func setUploadsToStrava(_ isOn: Bool, apiClient: APIClient, authenticate: () async -> String?) async {
+        wasRefusedByStrava = false
+        guard isOn else {
+            uploadsToStrava = false
+            return
+        }
+        let isAllowed = await allowStravaUploads(apiClient: apiClient, authenticate: authenticate)
+        // Without a connection the backend finds out when the run gets there.
+        uploadsToStrava = isAllowed != false
+        wasRefusedByStrava = !uploadsToStrava
+    }
+
+    /// Whether Strava lets us add runs, after asking the athlete if needed. Nil
+    /// when that could not be found out.
+    func allowStravaUploads(apiClient: APIClient, authenticate: () async -> String?) async -> Bool? {
+        guard !isAskingStrava else { return canUploadToStrava }
+        isAskingStrava = true
+        defer { isAskingStrava = false }
+
+        await loadStravaStatus(apiClient: apiClient)
+        if canUploadToStrava == false, let code = await authenticate() {
+            await exchangeStravaCode(code, apiClient: apiClient)
+        }
+        return canUploadToStrava
+    }
+
     // MARK: - Unit System Preference
 
     var unitSystem: UnitSystem {
@@ -84,10 +139,13 @@ final class SettingsStore {
     /// The weight to estimate calories with; nil while calories are off.
     var calorieWeightKg: Double? { estimatesCalories ? weightKg : nil }
 
-    /// Weight belongs to the athlete who signed out.
-    func forgetWeight() {
+    /// These belong to the athlete who signed out.
+    func forgetAthlete() {
         estimatesCalories = false
         weightKg = nil
+        uploadsToStrava = false
+        canUploadToStrava = nil
+        wasRefusedByStrava = false
     }
 
     // MARK: - Coaching Notifications (Phase 5)
@@ -158,6 +216,7 @@ final class SettingsStore {
     private static let appThemeKey            = "Settings.appTheme"
     private static let estimatesCaloriesKey   = "Settings.estimatesCalories"
     private static let weightKey              = "Settings.weightKg"
+    private static let uploadsToStravaKey     = "Settings.uploadsToStrava"
     private static let proactiveEnabledKey              = "Settings.proactive.enabled"
     private static let proactiveTrainingMilestoneKey    = "Settings.proactive.trainingMilestone"
     private static let proactiveTrainingConcernKey      = "Settings.proactive.trainingConcern"
@@ -180,6 +239,7 @@ final class SettingsStore {
         appTheme            = AppTheme(rawValue: rawTheme ?? "") ?? .device
         estimatesCalories   = UserDefaults.standard.bool(forKey: Self.estimatesCaloriesKey)
         weightKg            = UserDefaults.standard.object(forKey: Self.weightKey) as? Double
+        uploadsToStrava     = UserDefaults.standard.bool(forKey: Self.uploadsToStravaKey)
         proactiveEnabled = UserDefaults.standard.object(forKey: Self.proactiveEnabledKey) as? Bool ?? true
         proactiveTrainingMilestone = UserDefaults.standard.object(forKey: Self.proactiveTrainingMilestoneKey) as? Bool ?? true
         proactiveTrainingConcern = UserDefaults.standard.object(forKey: Self.proactiveTrainingConcernKey) as? Bool ?? true
@@ -193,7 +253,7 @@ final class SettingsStore {
     }
 
     /// Preview/test initializer with explicit state.
-    init(stravaState: StravaState, unitSystem: UnitSystem = .metric, reflectionReminders: Bool = true, planUpdateAlerts: Bool = true, appTheme: AppTheme = .device, deleteState: DeleteState = .idle, proactiveEnabled: Bool = true, proactiveTrainingMilestone: Bool = true, proactiveTrainingConcern: Bool = true, proactiveUpcomingEvent: Bool = true, proactiveReengagement: Bool = true, proactivePlanFollowup: Bool = true, proactiveQuietHoursEnabled: Bool = true, proactiveQuietHoursStart: String = "22:00", proactiveQuietHoursEnd: String = "07:00", proactiveTimezone: String = "America/Los_Angeles", proactiveSyncError: String? = nil, estimatesCalories: Bool = false, weightKg: Double? = nil) {
+    init(stravaState: StravaState, unitSystem: UnitSystem = .metric, reflectionReminders: Bool = true, planUpdateAlerts: Bool = true, appTheme: AppTheme = .device, deleteState: DeleteState = .idle, proactiveEnabled: Bool = true, proactiveTrainingMilestone: Bool = true, proactiveTrainingConcern: Bool = true, proactiveUpcomingEvent: Bool = true, proactiveReengagement: Bool = true, proactivePlanFollowup: Bool = true, proactiveQuietHoursEnabled: Bool = true, proactiveQuietHoursStart: String = "22:00", proactiveQuietHoursEnd: String = "07:00", proactiveTimezone: String = "America/Los_Angeles", proactiveSyncError: String? = nil, estimatesCalories: Bool = false, weightKg: Double? = nil, uploadsToStrava: Bool = false) {
         self.stravaState = stravaState
         self.unitSystem = unitSystem
         self.reflectionReminders = reflectionReminders
@@ -213,6 +273,7 @@ final class SettingsStore {
         self.proactiveSyncError = proactiveSyncError
         self.estimatesCalories = estimatesCalories
         self.weightKg = weightKg
+        self.uploadsToStrava = uploadsToStrava
     }
 
     // MARK: - Strava Actions
@@ -223,6 +284,7 @@ final class SettingsStore {
         let result: ApiResult<StravaStatusResponse> = await apiClient.stravaStatus()
         switch result {
         case .success(let response):
+            canUploadToStrava = response.connected && response.can_upload == true
             if !response.connected {
                 stravaState = .disconnected
             } else if let expiresAt = response.expires_at, Self.isExpired(expiresAt) {
@@ -264,6 +326,7 @@ final class SettingsStore {
         switch result {
         case .success:
             stravaState = .disconnected
+            canUploadToStrava = false
         case .failure(_, let message):
             stravaState = .error(message)
         }

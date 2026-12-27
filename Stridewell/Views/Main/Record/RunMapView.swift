@@ -10,21 +10,23 @@ import MapboxMaps
 import SwiftUI
 
 enum RunMapLook: String, CaseIterable, Identifiable {
-    case night, outdoors, satellite
+    /// Follows the appearance. Its stored name is older than light mode.
+    case standard = "night"
+    case outdoors, satellite
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .night:     return "Night"
+        case .standard:  return "Standard"
         case .outdoors:  return "Outdoors"
         case .satellite: return "Satellite"
         }
     }
 
-    var style: MapStyle {
+    func style(_ appearance: ColorScheme) -> MapStyle {
         switch self {
-        case .night:     return .standard(lightPreset: .night)
+        case .standard:  return .standard(lightPreset: appearance == .dark ? .night : .day)
         case .outdoors:  return .outdoors
         case .satellite: return .standardSatellite(lightPreset: .day)
         }
@@ -79,8 +81,10 @@ struct RunMapView: View {
     var showsPosition = true
     /// Points the marker the way the athlete runs instead of the way the phone faces.
     var isMoving = false
-    var look = RunMapLook.night
+    var look = RunMapLook.standard
     @Bindable var camera: RunMapCamera
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Map(viewport: $camera.viewport) {
@@ -107,7 +111,7 @@ struct RunMapView: View {
                     .shadowImage(PositionMarker.halo)
             }
         }
-        .mapStyle(look.style)
+        .mapStyle(look.style(colorScheme))
         .ornamentOptions(OrnamentOptions(
             scaleBar: ScaleBarViewOptions(visibility: .hidden),
             compass: CompassViewOptions(visibility: .hidden),
@@ -203,7 +207,7 @@ struct RunCompass: View {
                     .foregroundStyle(Color(hex: "#FF6A4D"))
                 Text("N")
                     .font(.sofiaSans(size: 15, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(RecordColor.mapSymbol)
                 Image(systemName: "triangle.fill")
                     .font(.system(size: 7))
                     .foregroundStyle(Color(hex: "#9AA3B5"))
@@ -212,7 +216,7 @@ struct RunCompass: View {
             .rotationEffect(.degrees(-camera.bearing))
             .frame(width: 48, height: 48)
             .background(RecordColor.mapButton.opacity(0.94), in: Circle())
-            .overlay(Circle().strokeBorder(.white.opacity(0.14)))
+            .overlay(Circle().strokeBorder(RecordColor.mapSymbol.opacity(0.14)))
         }
         .accessibilityLabel("Compass, turn the map north")
     }
@@ -225,7 +229,7 @@ struct RunCompass: View {
     let camera = RunMapCamera()
     HStack(spacing: 20) {
         RunCompass(camera: camera)
-        RunMapLookMenu(look: .constant(.night))
+        RunMapLookMenu(look: .constant(.standard))
         RunRecenterButton(camera: camera)
     }
     .padding(40)

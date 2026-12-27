@@ -57,11 +57,14 @@ final class RecordRunTests: XCTestCase {
 
     private final class FakeLockScreen: RunLockScreen {
         var log: [String] = []
+        var updates: [Bool] = []
         func show(_ session: RunSession, metrics: RunMetrics, isPaused: Bool) { log.append("show") }
         func update(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, reachedTarget: Bool) {
+            updates.append(isPaused)
             if reachedTarget { log.append("reached") }
         }
         func end() { log.append("end") }
+        func settle() async { log.append("settle") }
     }
 
     private func makeRecorder(_ sensors: FakeSensors = FakeSensors(), lockScreen: RunLockScreen? = nil) -> RunRecorder {
@@ -192,6 +195,68 @@ final class RecordRunTests: XCTestCase {
         XCTAssertEqual(lock.log.filter { $0 == "reached" }.count, 1)
         XCTAssertEqual(recorder.phase, .running)
         XCTAssertLessThan(recorder.progress!.remaining, 0)
+    }
+
+    // MARK: - Lock screen button
+
+    func testPressingPauseTwiceOnTheLockScreenLeavesTheRunPaused() async {
+        let sensors = FakeSensors()
+        let lock = FakeLockScreen()
+        let recorder = makeRecorder(sensors, lockScreen: lock)
+        begin(recorder, setup())
+        run(sensors, seconds: 60)
+
+        await recorder.setPaused(true)
+        clock.addTimeInterval(0.7)
+        await recorder.setPaused(true)
+        XCTAssertEqual(recorder.phase, .paused)
+        clock.addTimeInterval(65)
+        recorder.tick()
+        XCTAssertEqual(recorder.metrics.moving, 60, accuracy: 0.1)
+        XCTAssertEqual(recorder.tracker?.pauses.count, 0, "Still in the first pause")
+        XCTAssertEqual(lock.log.filter { $0 == "settle" }.count, 2, "Each press waits for the card")
+    }
+
+    func testResumeOnTheLockScreenIsIgnoredRightAfterAPause() async {
+        let sensors = FakeSensors()
+        let lock = FakeLockScreen()
+        let recorder = makeRecorder(sensors, lockScreen: lock)
+        begin(recorder, setup())
+        run(sensors, seconds: 60)
+
+        await recorder.setPaused(true)
+        clock.addTimeInterval(0.9)
+        lock.updates = []
+        await recorder.setPaused(false)
+        XCTAssertEqual(recorder.phase, .paused)
+        XCTAssertEqual(lock.updates, [true], "The button goes back to paused")
+
+        clock.addTimeInterval(1.2)
+        await recorder.setPaused(false)
+        XCTAssertEqual(recorder.phase, .running)
+        await recorder.setPaused(false)
+        XCTAssertEqual(recorder.phase, .running)
+        clock.addTimeInterval(0.5)
+        await recorder.setPaused(true)
+        XCTAssertEqual(recorder.phase, .paused, "Pausing always works")
+    }
+
+    func testTheLockScreenButtonDoesNothingWithoutARun() async {
+        let recorder = makeRecorder()
+        await recorder.setPaused(true)
+        XCTAssertEqual(recorder.phase, .ready)
+        await recorder.setPaused(false)
+        XCTAssertEqual(recorder.phase, .ready)
+    }
+
+    func testTheLockScreenButtonPassesOnWhatItAsksFor() async throws {
+        let action = SetRunPaused.action
+        defer { SetRunPaused.action = action }
+        var asked: [Bool] = []
+        SetRunPaused.action = { asked.append($0) }
+        _ = try await SetRunPaused(isPaused: true).perform()
+        _ = try await SetRunPaused(isPaused: false).perform()
+        XCTAssertEqual(asked, [true, false])
     }
 
     // MARK: - Recovery

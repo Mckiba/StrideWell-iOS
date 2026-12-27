@@ -104,7 +104,7 @@ nonisolated struct RunTracker: Sendable {
     private var gpsClimb = ClimbCounter(threshold: 6)
     private var barometer: Double?
     private var barometerRun = 0
-    private var usesBarometer = false
+    private(set) var usesBarometer = false
     private var recentGPSAltitudes: [Double] = []
     private var usesGPSAltitude = false
 

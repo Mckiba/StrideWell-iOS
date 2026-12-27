@@ -102,15 +102,22 @@ private struct RunCard: View {
     }
 
     private var pauseButton: some View {
-        Button(intent: ToggleRunPause()) {
-            Image(systemName: state.isPaused ? "play.fill" : "pause.fill")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(state.isPaused ? .white : Palette.background)
-                .frame(width: isTight ? 44 : 50, height: isTight ? 44 : 50)
-                .background(state.isPaused ? Palette.blue : Palette.light, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(state.isPaused ? "Resume run" : "Pause run")
+        Toggle("Pause run", isOn: state.isPaused, intent: SetRunPaused(isPaused: !state.isPaused))
+            .toggleStyle(PauseButtonStyle(size: isTight ? 44 : 50))
+    }
+}
+
+/// A toggle, because iOS flips one as soon as it is pressed. A button only
+/// changes with the next update, seconds later.
+private struct PauseButtonStyle: ToggleStyle {
+    let size: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        Image(systemName: configuration.isOn ? "play.fill" : "pause.fill")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(configuration.isOn ? .white : Palette.background)
+            .frame(width: size, height: size)
+            .background(configuration.isOn ? Palette.blue : Palette.light, in: Circle())
     }
 }
 

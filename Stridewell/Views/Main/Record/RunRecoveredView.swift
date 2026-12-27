@@ -12,7 +12,7 @@ struct RunRecoveredView: View {
     @Environment(\.recordRunStore) private var store
     @Environment(\.settingsStore) private var settingsStore
 
-    @AppStorage("Record.mapLook") private var look = RunMapLook.night
+    @AppStorage("Record.mapLook") private var look = RunMapLook.standard
     @State private var camera = RunMapCamera()
 
     let closedAt: Date
@@ -91,7 +91,7 @@ struct RunRecoveredContent<MapContent: View>: View {
                             .buttonStyle(RecordTextButtonStyle(color: RecordColor.red))
                     }
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(RecordColor.text)
                 .padding(EdgeInsets(top: 30, leading: 24, bottom: 8, trailing: 24))
             }
             if asksToDiscard {

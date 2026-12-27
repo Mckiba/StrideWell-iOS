@@ -44,6 +44,8 @@ protocol RunLockScreen: AnyObject {
     func show(_ session: RunSession, metrics: RunMetrics, isPaused: Bool)
     func update(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, reachedTarget: Bool)
     func end()
+    /// Waits until every change so far has gone out.
+    func settle() async
 }
 
 @Observable
@@ -103,6 +105,8 @@ final class RunRecorder {
     private static let tickInterval = 5.0
     /// Seconds after which the last fix says nothing about the signal now.
     private static let signalAge = 10.0
+    /// Seconds after a pause in which the lock screen can't resume.
+    private static let resumeDelay = 2.0
 
     init(
         sensors: RunSensors,
@@ -218,13 +222,18 @@ final class RunRecorder {
         updateLockScreen()
     }
 
-    /// For the button on the lock screen.
-    func togglePause() {
-        switch phase {
-        case .running: pause()
-        case .paused:  resume()
-        default:       break
+    /// For the button on the lock screen. The card shows a pause late, so a
+    /// second press right after one must not resume the run.
+    func setPaused(_ paused: Bool) async {
+        if paused {
+            pause()
+        } else if phase == .paused, elapsed - (tracker?.pausedAt ?? 0) >= Self.resumeDelay {
+            resume()
+        } else {
+            // The button has already flipped; put it back.
+            updateLockScreen()
         }
+        await lockScreen?.settle()
     }
 
     func finish() {
@@ -442,7 +451,7 @@ final class RunRecorder {
 // MARK: - Finished run
 
 extension PendingRun {
-    init(session: RunSession, tracker: RunTracker, weightKg: Double?) {
+    init(session: RunSession, tracker: RunTracker, weightKg: Double?, uploadsToStrava: Bool = false) {
         let coordinates = tracker.points.map {
             CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
         }
@@ -450,7 +459,8 @@ extension PendingRun {
             userId: session.userId,
             title: session.title,
             polyline: PolylineEncoder.encode(coordinates),
-            request: RecordedRunRequest(session: session, tracker: tracker, weightKg: weightKg),
+            request: RecordedRunRequest(session: session, tracker: tracker, weightKg: weightKg,
+                                        uploadsToStrava: uploadsToStrava),
             rejection: nil
         )
     }

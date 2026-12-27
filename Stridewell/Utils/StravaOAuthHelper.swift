@@ -15,8 +15,8 @@ enum StravaOAuthHelper {
     /// Starts the Strava OAuth flow and returns the authorization code.
     /// Returns nil if the user cancelled or an error occurred.
     @MainActor
-    static func authenticate() async -> String? {
-        guard let authURL = Config.stravaAuthURL else { return nil }
+    static func authenticate(uploads: Bool = false) async -> String? {
+        guard let authURL = Config.stravaAuthURL(uploads: uploads) else { return nil }
 
         // Retain session and context for the duration of the flow
         let context = OAuthPresentationContext()

@@ -30,6 +30,11 @@ extension APIClient {
         await get(path: "\(APIEndpoints.runDetail)/\(runId)")
     }
 
+    /// Send a saved recording to Strava, or try again after a failure.
+    func uploadToStrava(runId: String) async -> ApiResult<StravaUploadResponse> {
+        await request("POST", path: "\(APIEndpoints.runDetail)/\(runId)/strava-upload")
+    }
+
     /// Paginated run list with optional server-side search and date filter.
     /// Used by AllActivitiesScreen.
     func activities(limit: Int, offset: Int, search: String, date: Date?) async -> ApiResult<RecentRunsResponse> {

@@ -12,6 +12,8 @@ struct StravaStatusResponse: Decodable {
     let connected: Bool
     let expires_at: String?
     let scope: String?
+    /// The athlete lets us add runs to their Strava account.
+    var can_upload: Bool? = nil
 }
 
 /// POST /oauth/strava/disconnect
