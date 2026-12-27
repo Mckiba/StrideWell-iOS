@@ -75,6 +75,8 @@ struct HeatmapBackgroundView: View {
                         try? await Task.sleep(for: .milliseconds(100))
                         if locationStore.coordinate != nil { break }
                     }
+                    // Signing out removes this view while it waits.
+                    guard !Task.isCancelled else { return }
                 }
 
                 let coord = locationStore.coordinate

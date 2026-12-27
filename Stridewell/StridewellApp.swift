@@ -161,6 +161,7 @@ struct StridewellApp: App {
                         if let previousUserId {
                             HeatmapCache().clearAll(userId: previousUserId)
                         }
+                        heatmapViewModel.reset()
                     }
 
                     // Validate the stored JWT and refresh onboarding status on every cold

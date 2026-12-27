@@ -23,15 +23,25 @@ final class HeatmapViewModel {
     private let cache = HeatmapCache()
     private var generationTask: Task<Void, Never>?
     private let apiClient: APIClient
+    private let render: Renderer
 
-    init(apiClient: APIClient) {
+    typealias Renderer = @MainActor ([[CLLocationCoordinate2D]], MKCoordinateRegion, CGSize, UIUserInterfaceStyle) async throws -> UIImage
+
+    init(
+        apiClient: APIClient,
+        render: @escaping Renderer = {
+            try await RouteRenderer.render(coordinateGroups: $0, region: $1, size: $2, userInterfaceStyle: $3)
+        }
+    ) {
         self.apiClient = apiClient
+        self.render = render
     }
 
     // MARK: - Public
 
     /// Called on view appear. Loads from cache or kicks off generation.
     func load(userId: String, userLocation: CLLocationCoordinate2D?, userInterfaceStyle: UIUserInterfaceStyle = .light) {
+        generationTask?.cancel()
         state = .loading
         generationTask = Task {
             await generate(userId: userId, userLocation: userLocation, userInterfaceStyle: userInterfaceStyle)
@@ -44,6 +54,13 @@ final class HeatmapViewModel {
         generationTask = Task {
             await generate(userId: userId, userLocation: userLocation, userInterfaceStyle: userInterfaceStyle)
         }
+    }
+
+    /// Called on sign out. Forgets the picture and drops any generation still running.
+    func reset() {
+        generationTask?.cancel()
+        generationTask = nil
+        state = .idle
     }
 
     // MARK: - Private
@@ -109,12 +126,7 @@ final class HeatmapViewModel {
             print("[Heatmap] region center=(\(region.center.latitude), \(region.center.longitude)) span=(\(region.span.latitudeDelta), \(region.span.longitudeDelta))")
 
             // Render basemap + routes with the requested map tile appearance
-            let image = try await RouteRenderer.render(
-                coordinateGroups: coordinateGroups,
-                region: region,
-                size: targetSize,
-                userInterfaceStyle: userInterfaceStyle
-            )
+            let image = try await render(coordinateGroups, region, targetSize, userInterfaceStyle)
 
             guard !Task.isCancelled else { return }
 
@@ -124,6 +136,7 @@ final class HeatmapViewModel {
             state = .ready(image)
 
         } catch {
+            guard !Task.isCancelled else { return }
             state = .error("Failed to render heatmap")
         }
     }
