@@ -10,7 +10,7 @@
 import SwiftUI
 
 enum RunLivePage: Hashable {
-    case map, pace, averagePace, cadence
+    case map, custom, pace, averagePace, cadence
 }
 
 struct RunLiveView: View {
@@ -32,11 +32,17 @@ struct RunLiveView: View {
             signal: recorder.signal,
             showsTargetReached: recorder.showsTargetReached,
             isWritingToDisk: recorder.isWritingToDisk,
+            isAutoPaused: recorder.isAutoPaused,
+            paceTarget: recorder.session?.paceTarget,
+            advice: recorder.advice,
+            fields: recorder.settings.fields,
+            speaksCues: recorder.settings.speaksCues,
             weightKg: settingsStore.calorieWeightKg,
             format: RunFormat(unit: settingsStore.unitSystem),
             camera: camera,
             look: $look,
             onPause: { recorder.pause() },
+            onSetCues: { recorder.setSpeaksCues($0) },
             page: $page
         ) {
             RunPathMap(recorder: recorder, look: look, camera: camera)
@@ -64,11 +70,17 @@ struct RunLiveContent<MapContent: View>: View {
     let signal: GPSSignal
     let showsTargetReached: Bool
     var isWritingToDisk = true
+    var isAutoPaused = false
+    var paceTarget: PaceTarget?
+    var advice: PaceCoach.Advice?
+    var fields: [RunField?] = []
+    var speaksCues = false
     let weightKg: Double?
     let format: RunFormat
     let camera: RunMapCamera
     @Binding var look: RunMapLook
     var onPause: () -> Void = {}
+    var onSetCues: (Bool) -> Void = { _ in }
     @Binding var page: RunLivePage
     @State var isExpanded = false
     @ViewBuilder var map: MapContent
@@ -77,7 +89,8 @@ struct RunLiveContent<MapContent: View>: View {
 
     private var pages: [RunLivePage] {
         let hasCadence = metrics.cadence != nil || metrics.averageCadence != nil
-        return hasCadence ? [.map, .pace, .averagePace, .cadence] : [.map, .pace, .averagePace]
+        let hasCustom = fields.contains { $0 != nil }
+        return [.map] + (hasCustom ? [.custom] : []) + [.pace, .averagePace] + (hasCadence ? [.cadence] : [])
     }
 
     var body: some View {
@@ -97,6 +110,7 @@ struct RunLiveContent<MapContent: View>: View {
         .overlay(alignment: .top) { banner }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .animation(.snappy, value: showsTargetReached)
+        .animation(.snappy, value: isAutoPaused)
     }
 
     // MARK: - Pages
@@ -106,6 +120,8 @@ struct RunLiveContent<MapContent: View>: View {
         switch page {
         case .map:
             mapControls
+        case .custom:
+            custom
         case .pace:
             number("Current Pace", format.pace(metrics.currentPace),
                    top: [format.averagePace(metrics), format.remaining(progress), format.cadence(metrics.cadence)])
@@ -138,7 +154,42 @@ struct RunLiveContent<MapContent: View>: View {
         .padding(14)
     }
 
+    /// The three numbers above are ones the athlete did not pick.
+    private var custom: some View {
+        let others: [(RunField, RunStat?)] = [
+            (.averagePace, format.averagePace(metrics)), (.remaining, format.remaining(progress)),
+            (.pace, format.currentPace(metrics)), (.cadence, format.cadence(metrics.cadence))
+        ]
+        return page(top: others.filter { !fields.contains($0.0) }.map(\.1)) {
+            RunFieldGrid { place in
+                if fields.indices.contains(place), let field = fields[place] {
+                    RunFieldCell(stat: format.stat(field, metrics, progress, weightKg: weightKg))
+                } else {
+                    Color.clear
+                }
+            }
+            .padding(.vertical, 16)
+        }
+    }
+
     private func number(_ label: String, _ value: String, top: [RunStat?]) -> some View {
+        page(top: top) {
+            VStack(spacing: 14) {
+                Text(value)
+                    .font(.sofiaSans(size: 112, weight: .bold).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                Text(label)
+                    .font(.sofiaSans(size: 40, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .accessibilityElement(children: .combine)
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func page(top: [RunStat?], @ViewBuilder content: () -> some View) -> some View {
         VStack(spacing: 0) {
             HStack(alignment: .top) {
                 ForEach(top.compactMap { $0 }.prefix(3)) { stat in
@@ -157,19 +208,7 @@ struct RunLiveContent<MapContent: View>: View {
             if !signal.isGoodEnough {
                 GPSChip(signal: signal).padding(.top, 16)
             }
-            Spacer()
-            VStack(spacing: 14) {
-                Text(value)
-                    .font(.sofiaSans(size: 112, weight: .bold).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                Text(label)
-                    .font(.sofiaSans(size: 40, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer()
+            content()
         }
         .foregroundStyle(RecordColor.text)
         .padding(.horizontal, 14)
@@ -194,6 +233,7 @@ struct RunLiveContent<MapContent: View>: View {
                     RunStatGrid(stats: details)
                         .transition(.opacity)
                 }
+                if let paceTarget { RunPaceRow(target: paceTarget, advice: advice, format: format) }
                 totals
                 controls
                 dots
@@ -201,6 +241,7 @@ struct RunLiveContent<MapContent: View>: View {
             .padding(.top, 12)
             .padding(.horizontal, 18)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !isExpanded { camera.cover($0) } }
         .contentShape(Rectangle())
         .gesture(swipe)
         .accessibilityElement(children: .contain)
@@ -249,8 +290,17 @@ struct RunLiveContent<MapContent: View>: View {
             }
             .accessibilityLabel("Pause")
             HStack {
+                Button { onSetCues(!speaksCues) } label: {
+                    Image(systemName: speaksCues ? "speaker.wave.2" : "speaker.slash")
+                        .font(.system(size: 26, weight: .regular))
+                        .frame(width: 60, height: 60)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Spoken cues")
+                .accessibilityValue(speaksCues ? "On" : "Off")
+                .padding(.leading, 24)
                 Spacer()
-                Button { show(page == .map ? .pace : .map) } label: {
+                Button { show(page == .map ? pages[1] : .map) } label: {
                     Image(systemName: page == .map ? "textformat.123" : "location")
                         .font(.system(size: 26, weight: .regular))
                         .frame(width: 60, height: 60)
@@ -318,6 +368,8 @@ struct RunLiveContent<MapContent: View>: View {
         } else if !isWritingToDisk {
             bannerCard("exclamationmark.triangle.fill", "Your iPhone may be full",
                        "Keep Stridewell open until you save this run.", tint: RecordColor.amber)
+        } else if isAutoPaused {
+            bannerCard("pause.circle.fill", "Auto-paused", "Starts again when you move.", tint: RecordColor.link)
         }
     }
 
@@ -342,13 +394,52 @@ struct RunLiveContent<MapContent: View>: View {
     }
 }
 
+// MARK: - Pace against the plan
+
+/// Shows the planned pace from the start, so nothing moves when advice arrives.
+struct RunPaceRow: View {
+    let target: PaceTarget
+    let advice: PaceCoach.Advice?
+    let format: RunFormat
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(format.adviceText(advice))
+                .font(.sofiaSans(size: 22, weight: .bold))
+                .foregroundStyle(color)
+                .contentTransition(.opacity)
+                .animation(.easeInOut(duration: 0.2), value: advice)
+            Spacer(minLength: 12)
+            Text(format.paceTarget(target))
+                .font(.sofiaSans(size: 18, weight: .semibold).monospacedDigit())
+                .foregroundStyle(RecordColor.label)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 8)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var color: Color {
+        switch advice {
+        case .onPace:      return RecordColor.green
+        case .easeOff:     return RecordColor.amber
+        case .pickItUp:    return RecordColor.link
+        case .slower, nil: return RecordColor.text
+        }
+    }
+}
+
 // MARK: - Previews
 
 #if DEBUG
-private func livePreview(_ page: RunLivePage, expanded: Bool = false, reached: Bool = false) -> some View {
+private func livePreview(_ page: RunLivePage, expanded: Bool = false, reached: Bool = false,
+                         advice: PaceCoach.Advice? = nil, autoPaused: Bool = false) -> some View {
     RunLiveContent(
         metrics: .sample, progress: RunProgress(target: RunGoal(kind: .distance, value: 9656), metrics: .sample),
-        signal: .strong, showsTargetReached: reached, weightKg: 70, format: RunFormat(unit: .imperial),
+        signal: .strong, showsTargetReached: reached, isAutoPaused: autoPaused,
+        paceTarget: RunWorkout.sample.paceTarget, advice: advice, fields: [.lapPace, .lastLapPace, .cadence, .timeOfDay],
+        speaksCues: true, weightKg: 70, format: RunFormat(unit: .imperial),
         camera: RunMapCamera(), look: .constant(.standard), page: .constant(page), isExpanded: expanded
     ) {
         Color(hex: "#22304D")
@@ -361,4 +452,7 @@ private func livePreview(_ page: RunLivePage, expanded: Bool = false, reached: B
 #Preview("Pace") { livePreview(.pace) }
 #Preview("Cadence") { livePreview(.cadence) }
 #Preview("Goal reached") { livePreview(.averagePace, reached: true) }
+#Preview("Your page") { livePreview(.custom, advice: .onPace) }
+#Preview("Too fast") { livePreview(.pace, advice: .easeOff) }
+#Preview("Auto-paused") { livePreview(.map, advice: .pickItUp, autoPaused: true) }
 #endif

@@ -15,6 +15,7 @@ struct WorkoutDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.settingsStore) private var settingsStore
     @Environment(\.recordRunStore) private var recordRunStore
+    @Environment(\.planStore) private var planStore
 
     var body: some View {
         NavigationStack {
@@ -45,7 +46,7 @@ struct WorkoutDetailSheet: View {
                 .padding(Spacing.md)
             }
             .safeAreaInset(edge: .bottom) {
-                if let workout = RunWorkout(startable: day) { startButton(workout) }
+                if let workout = RunWorkout(startable: day, goal: planStore.goalSummary) { startButton(workout) }
             }
             .navigationTitle(day.workout.label)
             .navigationBarTitleDisplayMode(.inline)

@@ -67,6 +67,8 @@ nonisolated struct RunWorkout: Codable, Equatable, Sendable {
     let duration: Double?
     /// Seconds per kilometre, fastest first.
     let paceRange: PaceRange?
+    /// True on race day, when the pace follows from the athlete's goal time.
+    var isGoalPace: Bool?
 }
 
 // MARK: - Session
@@ -93,6 +95,9 @@ nonisolated struct RunSession: Codable, Equatable, Identifiable, Sendable {
         }
         return nil
     }
+
+    /// Nil without a planned pace to keep to.
+    var paceTarget: PaceTarget? { sport == .walk ? nil : workout?.paceTarget }
 
     var title: String { workout?.label ?? sport.label }
 }

@@ -73,6 +73,10 @@ final class RunRecorder {
     private(set) var path: [[CLLocationCoordinate2D]] = []
     /// True for a few seconds after the target is reached.
     private(set) var showsTargetReached = false
+    /// Standing still, with the timer stopped until the athlete moves.
+    private(set) var isAutoPaused = false
+    /// How the pace compares with the plan; nil when there is nothing to say.
+    private(set) var advice: PaceCoach.Advice?
     /// False when the phone could not write the run down, for example when it is full.
     private(set) var isWritingToDisk = true
 
@@ -88,6 +92,8 @@ final class RunRecorder {
     // MARK: - Dependencies
 
     @ObservationIgnored let sensors: RunSensors
+    @ObservationIgnored let settings: RecordSettings
+    @ObservationIgnored private let voice: RunVoice?
     @ObservationIgnored private let files: RunFiles
     @ObservationIgnored private let lockScreen: RunLockScreen?
     @ObservationIgnored private let now: () -> Date
@@ -100,6 +106,11 @@ final class RunRecorder {
     @ObservationIgnored private var lastTickAt = 0.0
     @ObservationIgnored private var pathCount = 0
     @ObservationIgnored private var isLocating = false
+    @ObservationIgnored private var autoPause = AutoPause()
+    @ObservationIgnored private var coach: PaceCoach?
+    @ObservationIgnored private var cues = RunCues()
+    /// When the timer last stopped on screen, in seconds since the start.
+    @ObservationIgnored private var stoppedAt = 0.0
 
     /// Seconds between marks in the file that say the run was still going.
     private static let tickInterval = 5.0
@@ -112,11 +123,15 @@ final class RunRecorder {
         sensors: RunSensors,
         files: RunFiles = RunFiles(),
         lockScreen: RunLockScreen? = nil,
+        voice: RunVoice? = nil,
+        settings: RecordSettings,
         now: @escaping () -> Date = Date.init
     ) {
         self.sensors = sensors
         self.files = files
         self.lockScreen = lockScreen
+        self.voice = voice
+        self.settings = settings
         self.now = now
         locationAccess = sensors.locationAccess
         sensors.onReading = { [weak self] in self?.receive($0) }
@@ -179,6 +194,8 @@ final class RunRecorder {
         pathCount = 0
         hasReachedTarget = false
         lastTickAt = 0
+        coach = session.paceTarget.map { PaceCoach(target: $0) }
+        cues = RunCues()
         openFile { try files.startRun(session) }
         phase = .running
         record()
@@ -187,6 +204,7 @@ final class RunRecorder {
 
     private func record() {
         isLocating = false
+        autoPause = AutoPause()
         sensors.startRecording()
         startTimer()
     }
@@ -195,8 +213,11 @@ final class RunRecorder {
 
     func pause() {
         guard phase == .running else { return }
+        // After an automatic pause this one changes nothing but the screen.
         add(.pause(t: elapsed))
+        isAutoPaused = false
         phase = .paused
+        stoppedAt = elapsed
         writer?.sync()
         refresh()
         updateLockScreen()
@@ -204,8 +225,11 @@ final class RunRecorder {
 
     func resume() {
         switch phase {
-        case .paused:
+        case .paused,
+             .running where isAutoPaused:
             add(.resume(t: elapsed, sensorsRestarted: false))
+            isAutoPaused = false
+            autoPause = AutoPause()
             phase = .running
         case .recovered:
             openFile { try files.continueRun() }
@@ -227,7 +251,7 @@ final class RunRecorder {
     func setPaused(_ paused: Bool) async {
         if paused {
             pause()
-        } else if phase == .paused, elapsed - (tracker?.pausedAt ?? 0) >= Self.resumeDelay {
+        } else if phase == .paused || isAutoPaused, elapsed - stoppedAt >= Self.resumeDelay {
             resume()
         } else {
             // The button has already flipped; put it back.
@@ -272,6 +296,9 @@ final class RunRecorder {
     private func stopRecording() {
         targetMessage?.cancel()
         showsTargetReached = false
+        isAutoPaused = false
+        advice = nil
+        voice?.stop()
         stopTimer()
         sensors.stop()
         isLocating = false
@@ -295,6 +322,8 @@ final class RunRecorder {
         hasReachedTarget = false
         refresh(at: tracker.latest)
         hasReachedTarget = progress?.isReached == true
+        coach = found.session.paceTarget.map { PaceCoach(target: $0) }
+        cues = RunCues(laps: tracker.laps.count, progress: progress)
         rebuildPath()
         phase = tracker.finishedAt == nil
             ? .recovered(closedAt: found.session.startedAt.addingTimeInterval(tracker.latest))
@@ -330,13 +359,33 @@ final class RunRecorder {
         switch reading.value {
         case .fix(var fix):
             fix.t = t
-            add(.fix(fix))
+            if !isAutoPaused { add(.fix(fix)) }
             refresh()
+            watchForStops(fix)
         case .altitude(let metres):
             add(.altitude(t: t, relative: metres))
         case .cadence(let spm):
             add(.cadence(t: t, spm: spm))
         }
+    }
+
+    private func watchForStops(_ fix: LocationFix) {
+        guard settings.autoPauses || isAutoPaused else { return }
+        switch autoPause.add(fix) {
+        case .stopped(let t):
+            add(.pause(t: t))
+            isAutoPaused = true
+            stoppedAt = elapsed
+            advice = nil
+        case .moving(let fixes):
+            add(.resume(t: fixes.first?.t ?? elapsed, sensorsRestarted: false))
+            fixes.forEach { add(.fix($0)) }
+            isAutoPaused = false
+        case nil:
+            return
+        }
+        refresh()
+        updateLockScreen()
     }
 
     private func add(_ event: RunEvent) {
@@ -393,7 +442,35 @@ final class RunRecorder {
     private func refresh(at t: Double? = nil) {
         guard let tracker else { return }
         metrics = tracker.metrics(at: t ?? elapsed)
-        if phase == .running, !hasReachedTarget, progress?.isReached == true { reachTarget() }
+        guard phase == .running, !isAutoPaused else { return }
+        if !hasReachedTarget, progress?.isReached == true { reachTarget() }
+        coachPace(tracker)
+        speak(tracker)
+    }
+
+    /// Past the target the plan is done, so the pace is up to the athlete.
+    private func coachPace(_ tracker: RunTracker) {
+        let pace = hasReachedTarget ? nil : tracker.pace(
+            at: elapsed, over: PaceCoach.Limits.window, atLeast: PaceCoach.Limits.shortestWindow
+        )
+        coach?.update(pace: pace, moving: metrics.moving)
+        if advice != coach?.advice { advice = coach?.advice }
+    }
+
+    // MARK: - Spoken cues
+
+    /// Follows the run with cues off too, so turning them on doesn't bring up
+    /// what has passed.
+    private func speak(_ tracker: RunTracker) {
+        guard let session else { return }
+        let words = cues.next(session: session, laps: tracker.laps, metrics: metrics, progress: progress, advice: advice)
+        if let words, settings.speaksCues { voice?.say(words) }
+    }
+
+    /// Says so when turned on, which lets the athlete check the volume.
+    func setSpeaksCues(_ speaks: Bool) {
+        settings.speaksCues = speaks
+        speaks ? voice?.say("Spoken cues are on.") : voice?.stop()
     }
 
     private func reachTarget() {
@@ -412,7 +489,7 @@ final class RunRecorder {
 
     private func updateLockScreen() {
         guard let session else { return }
-        lockScreen?.update(session, metrics: metrics, isPaused: phase == .paused, reachedTarget: false)
+        lockScreen?.update(session, metrics: metrics, isPaused: phase == .paused || isAutoPaused, reachedTarget: false)
     }
 
     // MARK: - Path

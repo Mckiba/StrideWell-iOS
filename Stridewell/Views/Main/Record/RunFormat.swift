@@ -17,6 +17,8 @@ struct RunFormat {
     var paceUnit: String { unit == .metric ? "/km" : "/mi" }
     var climbUnit: String { unit == .metric ? "m" : "ft" }
     var lapName: String { unit == .metric ? "Km" : "Mile" }
+    /// "mile" or "kilometer".
+    var distanceWord: String { unit == .metric ? "kilometer" : "mile" }
 
     // MARK: - Numbers
 
@@ -35,8 +37,7 @@ struct RunFormat {
     /// "6 miles", "6.2 miles", "1 mile".
     func distanceWords(_ metres: Double) -> String {
         let number = distanceShort(metres)
-        let name = unit == .metric ? "kilometer" : "mile"
-        return "\(number) \(name)\(number == "1" ? "" : "s")"
+        return "\(number) \(distanceWord)\(number == "1" ? "" : "s")"
     }
 
     /// One decimal, or none for a whole number: "6", "6.2".
@@ -113,6 +114,64 @@ struct RunFormat {
         }
     }
 
+    // MARK: - The athlete's own page
+
+    func name(_ field: RunField) -> String {
+        switch field {
+        case .pace:            return "Pace"
+        case .averagePace:     return "Avg. Pace"
+        case .lapPace:         return "This \(lapName)"
+        case .lastLapPace:     return "Last \(lapName)"
+        case .distance:        return "Distance"
+        case .time:            return "Time"
+        case .remaining:       return "Remaining"
+        case .estimatedFinish: return "Est. finish"
+        case .cadence:         return "Cadence"
+        case .climbed:         return "Climbed"
+        case .descended:       return "Descended"
+        case .calories:        return "Calories"
+        case .timeOfDay:       return "Time of day"
+        }
+    }
+
+    /// Shows "--" while the number is not known, so the page keeps its shape.
+    func stat(_ field: RunField, _ metrics: RunMetrics, _ progress: RunProgress?, weightKg: Double?,
+              now: Date = Date()) -> RunStat {
+        let stat: RunStat?
+        switch field {
+        case .pace:            stat = currentPace(metrics)
+        case .averagePace:     stat = averagePace(metrics)
+        case .lapPace:         stat = metrics.lapPace.map { RunStat(label: name(field), value: pace($0), unit: paceUnit) }
+        case .lastLapPace:     stat = metrics.lastLapPace.map { RunStat(label: name(field), value: pace($0), unit: paceUnit) }
+        case .distance:        stat = RunStat(label: name(field), value: distance(metrics.distance), unit: distanceUnit)
+        case .time:            stat = RunStat(label: name(field), value: time(metrics.moving))
+        case .remaining:       stat = remaining(progress)
+        case .estimatedFinish: stat = estimatedFinish(progress)
+        case .cadence:         stat = cadence(metrics.cadence)
+        case .climbed:         stat = climbed(metrics)
+        case .descended:       stat = descended(metrics)
+        case .calories:        stat = calories(metrics, weightKg: weightKg)
+        case .timeOfDay:       stat = RunStat(label: name(field), value: now.formatted(date: .omitted, time: .shortened))
+        }
+        return stat ?? RunStat(label: name(field), value: Self.missing)
+    }
+
+    // MARK: - Pace against the plan
+
+    func adviceText(_ advice: PaceCoach.Advice?) -> String {
+        switch advice {
+        case .onPace:       return "On pace"
+        case .easeOff:      return "Ease off"
+        case .pickItUp:     return "Pick it up"
+        case .slower, nil:  return "Planned pace"
+        }
+    }
+
+    /// "8:50 to 9:20 /mi"
+    func paceTarget(_ target: PaceTarget) -> String {
+        "\(paceRangeShort(.init(min: target.fastest, max: target.slowest))) \(paceUnit)"
+    }
+
     // MARK: - Words
 
     /// "30 min", "1 hr" or "1 hr 30 min". A bare "30m" could be read as metres.
@@ -141,7 +200,7 @@ struct RunFormat {
 
     /// "8:50 to 9:20 per mile"
     func paceRange(_ range: RunWorkout.PaceRange) -> String {
-        "\(paceRangeShort(range)) per \(unit == .metric ? "kilometer" : "mile")"
+        "\(paceRangeShort(range)) per \(distanceWord)"
     }
 
     func paceRangeShort(_ range: RunWorkout.PaceRange) -> String {

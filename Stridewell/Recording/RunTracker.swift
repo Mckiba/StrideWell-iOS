@@ -48,6 +48,9 @@ nonisolated struct RunMetrics: Equatable, Sendable {
     /// Seconds per kilometre; nil when standing still or without GPS.
     var currentPace: Double?
     var averagePace: Double?
+    /// The lap being run.
+    var lapPace: Double?
+    var lastLapPace: Double?
     var gain: Double?
     var loss: Double?
     var cadence: Double?
@@ -73,8 +76,12 @@ nonisolated struct RunTracker: Sendable {
         static let fixAge = 10.0
         /// Seconds without a step count before cadence is hidden.
         static let cadenceAge = 12.0
+        /// Seconds of running before there is a current pace.
+        static let shortestPaceWindow = 5.0
         /// Metres before an average pace means anything.
         static let paceDistance = 20.0
+        /// Metres into a lap before its pace means anything.
+        static let lapPaceDistance = 100.0
         /// Metres. A shorter last lap is joined to the one before it.
         static let shortLap = 20.0
     }
@@ -162,19 +169,21 @@ nonisolated struct RunTracker: Sendable {
         case .tick:
             break
         case .pause(let t):
-            pause(at: max(t, latest))
+            pause(at: t)
         case .resume(let t, let sensorsRestarted):
-            resume(at: max(t, latest), sensorsRestarted: sensorsRestarted)
+            resume(at: t, sensorsRestarted: sensorsRestarted)
         case .finish(let t):
             finish(at: max(t, latest))
         }
         latest = max(latest, event.t)
     }
 
+    /// An automatic pause is noticed a few seconds after the stop, so `t` can be
+    /// earlier than other events. It is never earlier than the last point.
     private mutating func pause(at t: Double) {
         guard pausedAt == nil else { return }
         settle()
-        pausedAt = t
+        pausedAt = max(t, stretchStart, points.last?.t ?? 0)
         cadence = nil
     }
 
@@ -182,7 +191,7 @@ nonisolated struct RunTracker: Sendable {
         guard let start = pausedAt else { return }
         pausedAt = nil
         if t > start { pauses.append(start...t) }
-        startStretch(at: t)
+        startStretch(at: max(t, start))
         barometerClimb.startAgain()
         gpsClimb.startAgain()
         recentGPSAltitudes = []
@@ -249,7 +258,7 @@ nonisolated struct RunTracker: Sendable {
 
     /// Metres to move before a fix counts. Uncertain fixes wander, and adding up
     /// the wandering makes a run read long.
-    private static func shortestStep(_ accuracy: Double) -> Double {
+    static func shortestStep(_ accuracy: Double) -> Double {
         min(max(accuracy * 0.5, 3), 10)
     }
 
@@ -378,7 +387,11 @@ nonisolated struct RunTracker: Sendable {
         metrics.distance = distance
         // From the whole seconds the athlete sees, which are also the ones uploaded.
         metrics.averagePace = distance >= Limits.paceDistance ? metrics.moving.rounded(.down) / (distance / 1000) : nil
-        metrics.currentPace = pausedAt == nil && finishedAt == nil ? currentPace(at: t) : nil
+        metrics.currentPace = pace(at: t, over: Limits.paceWindow, atLeast: Limits.shortestPaceWindow)
+        let lapDistance = distance - lapStart.distance
+        metrics.lapPace = finishedAt == nil && lapDistance >= Limits.lapPaceDistance
+            ? (metrics.moving - lapStart.moving) / (lapDistance / 1000) : nil
+        metrics.lastLapPace = laps.last?.pace
         metrics.gain = gain
         metrics.loss = loss
         metrics.cadence = pausedAt == nil && finishedAt == nil ? cadence(at: t) : nil
@@ -386,18 +399,20 @@ nonisolated struct RunTracker: Sendable {
         return metrics
     }
 
-    private func currentPace(at t: Double) -> Double? {
-        guard let lastFix, !stretchIsEmpty, let last = points.last,
+    /// Average pace of the last `window` seconds, or nil with less than `shortest`
+    /// of them. A pause starts it again.
+    func pace(at t: Double, over window: Double, atLeast shortest: Double) -> Double? {
+        guard pausedAt == nil, finishedAt == nil, let lastFix, !stretchIsEmpty, let last = points.last,
               t - lastFix.t <= Limits.fixAge else { return nil }
 
         var first = last
         for point in points.reversed() {
             guard point.stretch == last.stretch else { break }
             first = point
-            if point.t <= lastFix.t - Limits.paceWindow { break }
+            if point.t <= lastFix.t - window { break }
         }
         let seconds = lastFix.t - first.t
-        guard seconds >= 5 else { return nil }
+        guard seconds >= shortest else { return nil }
         let speed = (last.distance - first.distance) / seconds
         return speed >= 0.5 ? 1000 / speed : nil
     }

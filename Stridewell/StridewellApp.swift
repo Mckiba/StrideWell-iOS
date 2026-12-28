@@ -50,7 +50,7 @@ private enum EnvironmentDefaults {
     static let connectivityStore = ConnectivityStore()
     static let homeCardsStore = HomeCardsStore()
     static let nextPlanStore = NextPlanStore()
-    static let recordRunStore = RecordRunStore(recorder: RunRecorder(sensors: NoSensors()), uploads: RunUploadStore())
+    static let recordRunStore = RecordRunStore(recorder: RunRecorder(sensors: NoSensors(), settings: RecordSettings()), uploads: RunUploadStore())
 }
 
 // MARK: - Password Reset State
@@ -134,7 +134,8 @@ struct StridewellApp: App {
             onUnauthorized: { store.handle401() }
         )
         _authStore = State(wrappedValue: store)
-        let recorder = RunRecorder(sensors: PhoneSensors(), lockScreen: RunLiveActivity())
+        let recorder = RunRecorder(sensors: PhoneSensors(), lockScreen: RunLiveActivity(), voice: PhoneVoice(),
+                                   settings: RecordSettings())
         SetRunPaused.action = { await recorder.setPaused($0) }
         _recordRunStore = State(wrappedValue: RecordRunStore(recorder: recorder, uploads: RunUploadStore()))
         apiClient = client

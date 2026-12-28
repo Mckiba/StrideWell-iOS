@@ -28,12 +28,14 @@ struct RunStartView: View {
     @State private var warnsAboutSignal = false
     @State private var asksForMotion = false
     @State private var isVisible = false
+    @State private var showsSettings = false
 
     private var recorder: RunRecorder { store.recorder }
 
     /// Today's workout, offered on the Record page.
     private var suggestion: RunWorkout? {
-        workout == nil ? RunWorkout(startable: planStore.todayPlanDay ?? planStore.cachedToday) : nil
+        guard workout == nil else { return nil }
+        return RunWorkout(startable: planStore.todayPlanDay ?? planStore.cachedToday, goal: planStore.goalSummary)
     }
 
     private var chosen: RunWorkout? {
@@ -98,6 +100,7 @@ struct RunStartView: View {
             onClose: onClose,
             onEditGoal: { goalKind = $0 },
             onClearGoal: { withAnimation(.snappy) { store.goal = nil } },
+            onSettings: { showsSettings = true },
             onStart: { recorder.signal.isGoodEnough ? begin() : showSignalWarning(true) }
         ) {
             RunMapView(path: [], look: look, camera: camera)
@@ -119,6 +122,14 @@ struct RunStartView: View {
         }
         .sheet(item: $goalKind) { kind in
             RunGoalSheet(kind: kind, current: store.goal, unit: settingsStore.unitSystem) { store.goal = $0 }
+        }
+        .sheet(isPresented: $showsSettings) {
+            RunSettingsSheet(
+                settings: recorder.settings,
+                format: RunFormat(unit: settingsStore.unitSystem),
+                showsCalories: settingsStore.calorieWeightKg != nil,
+                onSetCues: { recorder.setSpeaksCues($0) }
+            )
         }
     }
 
@@ -162,6 +173,7 @@ struct RunStartContent<MapContent: View>: View {
     var onClose: () -> Void = {}
     var onEditGoal: (RunGoal.Kind) -> Void = { _ in }
     var onClearGoal: () -> Void = {}
+    var onSettings: () -> Void = {}
     var onStart: () -> Void = {}
     @ViewBuilder var map: MapContent
 
@@ -297,6 +309,10 @@ struct RunStartContent<MapContent: View>: View {
             .accessibilityLabel("Activity, \(sport.label)")
             Button(action: onStart) {
                 RecordCircleLabel(title: "Start", systemImage: "play.fill")
+                    .frame(maxWidth: .infinity)
+            }
+            Button(action: onSettings) {
+                RecordCircleLabel(title: "Settings", systemImage: "slider.horizontal.3")
                     .frame(maxWidth: .infinity)
             }
         }
