@@ -33,6 +33,9 @@ struct RunDetail: Codable {
     var device_name: String? = nil
     /// Nil for runs that came from Strava.
     var strava_upload: StravaUpload? = nil
+
+    /// The time to show beside the pace.
+    var runningTime: Int { moving_time_s ?? duration_s }
 }
 
 /// How a recorded run's upload to Strava is going.

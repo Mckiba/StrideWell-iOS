@@ -151,7 +151,7 @@ struct LinkRunList: View {
                     Button {
                         selectedId = isSelected ? nil : run.id
                     } label: {
-                        ActivityCard(run: run)
+                        ActivityCard(run: run.timedAsRace)
                             .overlay {
                                 RoundedRectangle(cornerRadius: CornerRadius.md)
                                     .strokeBorder(AppColor.accent, lineWidth: isSelected ? 2 : 0)

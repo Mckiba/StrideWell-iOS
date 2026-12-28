@@ -18,8 +18,8 @@ struct Run: Codable, Identifiable {
     let title: String?
     let start_time: String       // ISO 8601
     let distance_m: Double
-    let duration_s: Int
-    let avg_pace_s_per_km: Double?
+    let duration_s: Int          // total time, pauses included
+    var avg_pace_s_per_km: Double?
     let elevation_gain_m: Double
     let route: RunRoute?
 
@@ -34,6 +34,20 @@ struct Run: Codable, Identifiable {
     /// What recorded a synced run, e.g. "Garmin Forerunner 265". Nil when
     /// unknown and for runs recorded in the app.
     var device_name: String? = nil
+
+    /// Time without pauses, which the pace is worked out from. Nil when unknown.
+    var moving_time_s: Int? = nil
+
+    /// The time to show beside the pace.
+    var runningTime: Int { moving_time_s ?? duration_s }
+
+    /// The run timed as a race: pauses count towards the time and the pace.
+    var timedAsRace: Run {
+        var run = self
+        run.moving_time_s = nil
+        if distance_m > 0 { run.avg_pace_s_per_km = Double(duration_s) / (distance_m / 1000) }
+        return run
+    }
 }
 
 struct RecentRunsResponse: Codable {
