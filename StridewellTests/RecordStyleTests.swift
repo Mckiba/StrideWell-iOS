@@ -21,11 +21,13 @@ final class RecordStyleTests: XCTestCase {
             ("red", RecordColor.red, RecordColor.background), ("red button", RecordColor.red, RecordColor.redFill),
             ("main button", RecordColor.buttonText, RecordColor.button), ("grey button", RecordColor.text, RecordColor.grey),
             ("map button", RecordColor.mapSymbol, RecordColor.mapButton), ("chip", RecordColor.ink, RecordColor.chip),
-            ("done banner", RecordColor.green, RecordColor.raised), ("warning banner", RecordColor.amber, RecordColor.raised)
+            ("done banner", RecordColor.green, RecordColor.raised), ("warning banner", RecordColor.amber, RecordColor.raised),
+            // Large and bold, so 3 is enough.
+            ("on pace advice", RecordColor.green, RecordColor.background), ("ease off advice", RecordColor.amber, RecordColor.background)
         ]
         for style in [UIUserInterfaceStyle.light, .dark] {
             for (name, front, back) in pairs {
-                XCTAssertGreaterThanOrEqual(contrast(front, back, style), name.contains("banner") ? 3 : 4.5, "\(name), \(style == .dark ? "dark" : "light")")
+                XCTAssertGreaterThanOrEqual(contrast(front, back, style), name.contains("banner") || name.contains("advice") ? 3 : 4.5, "\(name), \(style == .dark ? "dark" : "light")")
             }
         }
     }

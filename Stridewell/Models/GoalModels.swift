@@ -96,6 +96,14 @@ struct GoalSummary: Codable {
 
     var isRace: Bool { goal_type == "race" }
 
+    /// Seconds per kilometre that meet the goal time of a race on `date`
+    /// ("YYYY-MM-DD").
+    func racePace(on date: String) -> Double? {
+        guard isRace, goal_race_date == date, let goal_time_s, goal_time_s > 0,
+              let goal_race_distance_m, goal_race_distance_m > 0 else { return nil }
+        return Double(goal_time_s) / (goal_race_distance_m / 1000)
+    }
+
     /// True while the recovery cycle that follows the completed goal `cycleId`
     /// is the athlete's current one.
     func isRecovering(after cycleId: String) -> Bool {

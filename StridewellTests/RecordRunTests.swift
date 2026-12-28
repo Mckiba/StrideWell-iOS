@@ -67,9 +67,19 @@ final class RecordRunTests: XCTestCase {
         func settle() async { log.append("settle") }
     }
 
-    private func makeRecorder(_ sensors: FakeSensors = FakeSensors(), lockScreen: RunLockScreen? = nil) -> RunRecorder {
+    private func makeRecorder(_ sensors: FakeSensors = FakeSensors(), lockScreen: RunLockScreen? = nil,
+                              voice: RunVoice? = nil, settings: RecordSettings? = nil) -> RunRecorder {
         _ = keep(sensors)
-        return keep(RunRecorder(sensors: sensors, files: files, lockScreen: lockScreen, now: { [unowned self] in clock }))
+        let settings = settings ?? makeSettings()
+        return keep(RunRecorder(sensors: sensors, files: files, lockScreen: lockScreen, voice: voice, settings: settings,
+                                now: { [unowned self] in clock }))
+    }
+
+    private func makeSettings(cues: Bool = false, autoPause: Bool = false) -> RecordSettings {
+        let settings = keep(RecordSettings(defaults: UserDefaults(suiteName: UUID().uuidString)!))
+        settings.speaksCues = cues
+        settings.autoPauses = autoPause
+        return settings
     }
 
     private func makeClient() -> APIClient {
@@ -195,6 +205,167 @@ final class RecordRunTests: XCTestCase {
         XCTAssertEqual(lock.log.filter { $0 == "reached" }.count, 1)
         XCTAssertEqual(recorder.phase, .running)
         XCTAssertLessThan(recorder.progress!.remaining, 0)
+    }
+
+    // MARK: - Auto-pause
+
+    private func stand(_ sensors: FakeSensors, seconds: Int, at north: Double) {
+        for _ in 1...seconds {
+            clock.addTimeInterval(1)
+            sensors.onReading?(SensorReading(date: clock, value: .fix(LocationFix(
+                t: 0, latitude: north / 111_195.08, longitude: 0,
+                accuracy: 5, altitude: 10, altitudeAccuracy: 3, speed: 0
+            ))))
+        }
+    }
+
+    func testStandingStillPausesAndMovingCarriesOn() async {
+        let sensors = FakeSensors()
+        let lock = FakeLockScreen()
+        let recorder = makeRecorder(sensors, lockScreen: lock, settings: makeSettings(autoPause: true))
+        begin(recorder, setup())
+        run(sensors, seconds: 100)
+        stand(sensors, seconds: 60, at: 300)
+        XCTAssertTrue(recorder.isAutoPaused)
+        XCTAssertEqual(recorder.phase, .running)
+        XCTAssertEqual(lock.updates.last, true)
+        XCTAssertEqual(recorder.metrics.moving, 101, accuracy: 0.1)
+        XCTAssertNil(recorder.metrics.currentPace)
+
+        run(sensors, seconds: 100, from: 300)
+        XCTAssertFalse(recorder.isAutoPaused)
+        XCTAssertEqual(lock.updates.last, false)
+        XCTAssertEqual(recorder.metrics.moving, 200, accuracy: 0.1)
+        XCTAssertEqual(recorder.metrics.elapsed, 260, accuracy: 0.1)
+        XCTAssertEqual(recorder.metrics.distance, 594, accuracy: 5)
+
+        // The file gives the same run.
+        let later = makeRecorder()
+        later.recover(userId: "user_1")
+        XCTAssertEqual(later.metrics.moving, 200, accuracy: 0.1)
+        XCTAssertEqual(later.metrics.distance, recorder.metrics.distance, accuracy: 0.5)
+    }
+
+    func testStandingStillKeepsTimingWithoutAutoPause() async {
+        let sensors = FakeSensors()
+        let recorder = makeRecorder(sensors)
+        begin(recorder, setup())
+        run(sensors, seconds: 100)
+        stand(sensors, seconds: 60, at: 300)
+        XCTAssertFalse(recorder.isAutoPaused)
+        XCTAssertEqual(recorder.metrics.moving, 160, accuracy: 0.1)
+    }
+
+    func testPausingByHandDuringAnAutomaticPause() async {
+        let sensors = FakeSensors()
+        let recorder = makeRecorder(sensors, settings: makeSettings(autoPause: true))
+        begin(recorder, setup())
+        run(sensors, seconds: 100)
+        stand(sensors, seconds: 20, at: 300)
+        recorder.pause()
+        XCTAssertEqual(recorder.phase, .paused)
+        XCTAssertFalse(recorder.isAutoPaused)
+        run(sensors, seconds: 30, from: 300)
+        XCTAssertEqual(recorder.phase, .paused, "Moving doesn't end a pause made by hand")
+        XCTAssertEqual(recorder.metrics.moving, 101, accuracy: 0.1)
+
+        recorder.resume()
+        stand(sensors, seconds: 20, at: 390)
+        XCTAssertFalse(recorder.isAutoPaused, "Waits until they have moved")
+        recorder.pause()
+        recorder.finish()
+        XCTAssertEqual(recorder.metrics.moving, 121, accuracy: 0.1)
+        XCTAssertEqual(recorder.tracker?.pauses.count, 1)
+    }
+
+    func testTheLockScreenButtonDuringAnAutomaticPause() async {
+        let sensors = FakeSensors()
+        let recorder = makeRecorder(sensors, settings: makeSettings(autoPause: true))
+        begin(recorder, setup())
+        run(sensors, seconds: 100)
+        stand(sensors, seconds: 4, at: 300)
+        XCTAssertTrue(recorder.isAutoPaused)
+        clock.addTimeInterval(1)
+        await recorder.setPaused(false)
+        XCTAssertTrue(recorder.isAutoPaused, "The press was meant for the Pause button that was there")
+        clock.addTimeInterval(2)
+        await recorder.setPaused(false)
+        XCTAssertFalse(recorder.isAutoPaused)
+        XCTAssertEqual(recorder.phase, .running)
+        XCTAssertNil(recorder.metrics.pausedFor)
+        await recorder.setPaused(true)
+        XCTAssertEqual(recorder.phase, .paused)
+    }
+
+    // MARK: - Coaching
+
+    private final class FakeVoice: RunVoice {
+        var said: [String] = []
+        var stops = 0
+        func say(_ words: String) { said.append(words) }
+        func stop() { stops += 1 }
+    }
+
+    func testCuesAreSpokenOnlyWhenTurnedOn() async {
+        let sensors = FakeSensors()
+        let voice = FakeVoice()
+        let recorder = makeRecorder(sensors, voice: voice)
+        begin(recorder, setup(goal: RunGoal(kind: .distance, value: 6000)))
+        run(sensors, seconds: 700)
+        XCTAssertEqual(voice.said, [])
+
+        recorder.setSpeaksCues(true)
+        XCTAssertEqual(voice.said, ["Spoken cues are on."])
+        voice.said = []
+        run(sensors, seconds: 320, from: 2100)
+        XCTAssertEqual(voice.said.count, 1, "\(voice.said)")
+        XCTAssertTrue(voice.said[0].hasPrefix("3 kilometers. 16 minutes 4"), voice.said[0])
+        XCTAssertTrue(voice.said[0].hasSuffix("Halfway. 3 kilometers to go."), voice.said[0])
+
+        recorder.setSpeaksCues(false)
+        XCTAssertEqual(voice.stops, 1)
+        voice.said = []
+        run(sensors, seconds: 1100, from: 3060)
+        XCTAssertEqual(voice.said, [])
+        XCTAssertTrue(recorder.progress!.isReached)
+    }
+
+    func testRunningTooFastIsShownAndSaidUntilThePlanIsDone() async {
+        let sensors = FakeSensors()
+        let voice = FakeVoice()
+        let recorder = makeRecorder(sensors, voice: voice, settings: makeSettings(cues: true))
+        let workout = RunWorkout(planDate: "2026-12-26", label: "Easy Run", type: "easy", distance: 1200, duration: nil,
+                                 paceRange: .init(min: 380, max: 400))
+        begin(recorder, setup(workout: workout))
+        run(sensors, seconds: 170)
+        XCTAssertNil(recorder.advice)
+        run(sensors, seconds: 30, from: 510)
+        XCTAssertEqual(recorder.advice, .easeOff)
+        XCTAssertEqual(voice.said.last, "Ease off. Aim for 6 minutes 20 seconds a kilometer, or slower.")
+        recorder.pause()
+        clock.addTimeInterval(20)
+        recorder.resume()
+        run(sensors, seconds: 10, from: 700)
+        XCTAssertNil(recorder.advice, "Too early after a pause")
+        run(sensors, seconds: 250, from: 730)
+        XCTAssertTrue(recorder.progress!.isReached)
+        XCTAssertNil(recorder.advice)
+        XCTAssertEqual(voice.said.filter { $0.contains("Ease off") }.count, 1, "\(voice.said)")
+    }
+
+    func testNoPaceAdviceWhileAutoPaused() async {
+        let sensors = FakeSensors()
+        let recorder = makeRecorder(sensors, settings: makeSettings(autoPause: true))
+        let workout = RunWorkout(planDate: "2026-12-26", label: "Easy Run", type: "easy", distance: 5000, duration: nil,
+                                 paceRange: .init(min: 380, max: 400))
+        begin(recorder, setup(workout: workout))
+        run(sensors, seconds: 200)
+        XCTAssertEqual(recorder.advice, .easeOff)
+        stand(sensors, seconds: 20, at: 600)
+        XCTAssertTrue(recorder.isAutoPaused)
+        XCTAssertNil(recorder.advice)
+        run(sensors, seconds: 60, from: 600)
+        XCTAssertEqual(recorder.advice, .easeOff)
     }
 
     // MARK: - Lock screen button

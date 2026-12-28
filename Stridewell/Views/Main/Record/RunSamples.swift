@@ -19,6 +19,7 @@ extension RunWorkout {
 extension RunMetrics {
     static let sample = RunMetrics(
         moving: 1852, elapsed: 1894, pausedFor: 42, distance: 5504, currentPace: 334, averagePace: 336.5,
+        lapPace: 331, lastLapPace: 338,
         gain: 28.7, loss: 21, cadence: 171, averageCadence: 172
     )
 }

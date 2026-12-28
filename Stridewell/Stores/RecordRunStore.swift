@@ -151,14 +151,16 @@ final class RecordRunStore {
 
 extension RunWorkout {
 
-    /// Nil unless the workout is for today, not done yet, and a run.
-    init?(startable day: PlanDay?, now: Date = Date()) {
+    /// Nil unless the workout is for today, not done yet, and a run. A race with a
+    /// goal time gets the pace that meets it.
+    init?(startable day: PlanDay?, goal: GoalSummary? = nil, now: Date = Date()) {
         guard let day, day.date == DateUtils.format(now),
               day.status != .completed, day.status != .modified,
               day.workout.type != .rest, day.workout.type != .cross_train else { return nil }
 
-        let range = day.workout.target_pace_range
-        let pace = day.workout.target_pace_s_per_km
+        let goalPace = day.workout.type == .race ? goal?.racePace(on: day.date) : nil
+        let range = goalPace == nil ? day.workout.target_pace_range : nil
+        let pace = goalPace ?? day.workout.target_pace_s_per_km
         self.init(
             planDate: day.date,
             label: day.workout.label,
@@ -166,7 +168,8 @@ extension RunWorkout {
             distance: day.workout.target_distance_m,
             duration: day.workout.target_duration_s.map(Double.init),
             paceRange: range.map { PaceRange(min: $0.min_s_per_km, max: $0.max_s_per_km) }
-                ?? pace.map { PaceRange(min: $0, max: $0) }
+                ?? pace.map { PaceRange(min: $0, max: $0) },
+            isGoalPace: goalPace == nil ? nil : true
         )
     }
 }

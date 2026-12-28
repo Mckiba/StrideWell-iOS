@@ -21,7 +21,7 @@ final class RunLiveActivity: RunLockScreen {
     func show(_ session: RunSession, metrics: RunMetrics, isPaused: Bool) {
         end()
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let format = Self.format(session)
+        let format = RunFormat(session)
         activity = try? Activity.request(
             attributes: RunActivityAttributes(title: session.title, distanceName: format.distanceName),
             content: Self.content(session, metrics: metrics, isPaused: isPaused)
@@ -34,7 +34,7 @@ final class RunLiveActivity: RunLockScreen {
         var alert: AlertConfiguration?
         if reachedTarget, let target = session.target {
             alert = AlertConfiguration(
-                title: "\(Self.format(session).targetReached(target))",
+                title: "\(RunFormat(session).targetReached(target))",
                 body: "Keep going, or pause to finish.",
                 sound: .default
             )
@@ -64,13 +64,9 @@ final class RunLiveActivity: RunLockScreen {
 
     // MARK: - Content
 
-    private static func format(_ session: RunSession) -> RunFormat {
-        RunFormat(unit: session.lapLength == 1000 ? .metric : .imperial)
-    }
-
     static func content(_ session: RunSession, metrics: RunMetrics, isPaused: Bool,
                         now: Date = Date()) -> ActivityContent<RunActivityAttributes.ContentState> {
-        let format = format(session)
+        let format = RunFormat(session)
         let progress = session.target.map { RunProgress(target: $0, metrics: metrics) }
         return ActivityContent(
             state: RunActivityAttributes.ContentState(
