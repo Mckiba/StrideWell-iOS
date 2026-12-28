@@ -93,6 +93,7 @@ final class RunRecorder {
 
     @ObservationIgnored let sensors: RunSensors
     @ObservationIgnored let settings: RecordSettings
+    @ObservationIgnored let heartRate: HeartRateSensor
     @ObservationIgnored private let voice: RunVoice?
     @ObservationIgnored private let files: RunFiles
     @ObservationIgnored private let lockScreen: RunLockScreen?
@@ -125,6 +126,7 @@ final class RunRecorder {
         lockScreen: RunLockScreen? = nil,
         voice: RunVoice? = nil,
         settings: RecordSettings,
+        heartRate: HeartRateSensor = HeartRateSensor(),
         now: @escaping () -> Date = Date.init
     ) {
         self.sensors = sensors
@@ -132,10 +134,12 @@ final class RunRecorder {
         self.lockScreen = lockScreen
         self.voice = voice
         self.settings = settings
+        self.heartRate = heartRate
         self.now = now
         locationAccess = sensors.locationAccess
         sensors.onReading = { [weak self] in self?.receive($0) }
         sensors.onAccessChange = { [weak self] in self?.accessChanged() }
+        heartRate.onReading = { [weak self] in self?.receive(bpm: $0) }
     }
 
     // MARK: - Access
@@ -157,6 +161,7 @@ final class RunRecorder {
         guard phase == .ready else { return }
         isLocating = true
         accessChanged()
+        heartRate.connect()
     }
 
     private func locate() {
@@ -169,6 +174,7 @@ final class RunRecorder {
         guard phase == .ready, isLocating else { return }
         isLocating = false
         sensors.stop()
+        heartRate.rest()
         stopTimer()
         signal = .searching
         lastFixAt = nil
@@ -206,6 +212,7 @@ final class RunRecorder {
         isLocating = false
         autoPause = AutoPause()
         sensors.startRecording()
+        heartRate.connect()
         startTimer()
     }
 
@@ -301,6 +308,7 @@ final class RunRecorder {
         voice?.stop()
         stopTimer()
         sensors.stop()
+        heartRate.rest()
         isLocating = false
         writer?.sync()
         writer = nil
@@ -367,6 +375,11 @@ final class RunRecorder {
         case .cadence(let spm):
             add(.cadence(t: t, spm: spm))
         }
+    }
+
+    private func receive(bpm: Int) {
+        guard phase == .running else { return }
+        add(.heartRate(t: elapsed, bpm: bpm))
     }
 
     private func watchForStops(_ fix: LocationFix) {

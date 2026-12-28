@@ -10,7 +10,7 @@
 import SwiftUI
 
 enum RunLivePage: Hashable {
-    case map, custom, pace, averagePace, cadence
+    case map, custom, pace, averagePace, heartRate, cadence
 }
 
 struct RunLiveView: View {
@@ -37,6 +37,7 @@ struct RunLiveView: View {
             advice: recorder.advice,
             fields: recorder.settings.fields,
             speaksCues: recorder.settings.speaksCues,
+            hasHeartRateSensor: recorder.heartRate.device != nil,
             weightKg: settingsStore.calorieWeightKg,
             format: RunFormat(unit: settingsStore.unitSystem),
             camera: camera,
@@ -75,6 +76,7 @@ struct RunLiveContent<MapContent: View>: View {
     var advice: PaceCoach.Advice?
     var fields: [RunField?] = []
     var speaksCues = false
+    var hasHeartRateSensor = false
     let weightKg: Double?
     let format: RunFormat
     let camera: RunMapCamera
@@ -90,8 +92,11 @@ struct RunLiveContent<MapContent: View>: View {
     private var pages: [RunLivePage] {
         let hasCadence = metrics.cadence != nil || metrics.averageCadence != nil
         let hasCustom = fields.contains { $0 != nil }
-        return [.map] + (hasCustom ? [.custom] : []) + [.pace, .averagePace] + (hasCadence ? [.cadence] : [])
+        return [.map] + (hasCustom ? [.custom] : []) + [.pace, .averagePace]
+            + (heartRate == nil ? [] : [.heartRate]) + (hasCadence ? [.cadence] : [])
     }
+
+    private var heartRate: RunStat? { format.heartRate(metrics, hasSensor: hasHeartRateSensor) }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -124,13 +129,16 @@ struct RunLiveContent<MapContent: View>: View {
             custom
         case .pace:
             number("Current Pace", format.pace(metrics.currentPace),
-                   top: [format.averagePace(metrics), format.remaining(progress), format.cadence(metrics.cadence)])
+                   top: [format.averagePace(metrics), format.remaining(progress), heartRate, format.cadence(metrics.cadence)])
         case .averagePace:
             number("Average Pace", format.pace(metrics.averagePace),
-                   top: [format.currentPace(metrics), format.remaining(progress), format.cadence(metrics.cadence)])
+                   top: [format.currentPace(metrics), format.remaining(progress), heartRate, format.cadence(metrics.cadence)])
+        case .heartRate:
+            number("Heart Rate", heartRate?.value ?? RunFormat.missing,
+                   top: [format.currentPace(metrics), format.averagePace(metrics), format.remaining(progress)])
         case .cadence:
             number("Cadence", metrics.cadence.map { "\(Int($0.rounded()))" } ?? RunFormat.missing,
-                   top: [format.currentPace(metrics), format.averagePace(metrics), format.remaining(progress)])
+                   top: [format.currentPace(metrics), heartRate ?? format.averagePace(metrics), format.remaining(progress)])
         }
     }
 
@@ -158,7 +166,7 @@ struct RunLiveContent<MapContent: View>: View {
     private var custom: some View {
         let others: [(RunField, RunStat?)] = [
             (.averagePace, format.averagePace(metrics)), (.remaining, format.remaining(progress)),
-            (.pace, format.currentPace(metrics)), (.cadence, format.cadence(metrics.cadence))
+            (.heartRate, heartRate), (.pace, format.currentPace(metrics)), (.cadence, format.cadence(metrics.cadence))
         ]
         return page(top: others.filter { !fields.contains($0.0) }.map(\.1)) {
             RunFieldGrid { place in
@@ -253,7 +261,7 @@ struct RunLiveContent<MapContent: View>: View {
         [
             format.remaining(progress), format.estimatedFinish(progress),
             format.currentPace(metrics), format.climbed(metrics) == nil ? nil : format.averagePace(metrics),
-            format.cadence(metrics.cadence), format.descended(metrics),
+            heartRate, format.cadence(metrics.cadence), format.descended(metrics),
             format.calories(metrics, weightKg: weightKg)
         ].compactMap { $0 }
     }
@@ -439,7 +447,7 @@ private func livePreview(_ page: RunLivePage, expanded: Bool = false, reached: B
         metrics: .sample, progress: RunProgress(target: RunGoal(kind: .distance, value: 9656), metrics: .sample),
         signal: .strong, showsTargetReached: reached, isAutoPaused: autoPaused,
         paceTarget: RunWorkout.sample.paceTarget, advice: advice, fields: [.lapPace, .lastLapPace, .cadence, .timeOfDay],
-        speaksCues: true, weightKg: 70, format: RunFormat(unit: .imperial),
+        speaksCues: true, hasHeartRateSensor: true, weightKg: 70, format: RunFormat(unit: .imperial),
         camera: RunMapCamera(), look: .constant(.standard), page: .constant(page), isExpanded: expanded
     ) {
         Color(hex: "#22304D")
@@ -450,6 +458,7 @@ private func livePreview(_ page: RunLivePage, expanded: Bool = false, reached: B
 #Preview("Map") { livePreview(.map) }
 #Preview("Map, pulled up") { livePreview(.map, expanded: true) }
 #Preview("Pace") { livePreview(.pace) }
+#Preview("Heart rate") { livePreview(.heartRate) }
 #Preview("Cadence") { livePreview(.cadence) }
 #Preview("Goal reached") { livePreview(.averagePace, reached: true) }
 #Preview("Your page") { livePreview(.custom, advice: .onPace) }

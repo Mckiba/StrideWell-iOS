@@ -315,14 +315,14 @@ final class RunTrackerTests: XCTestCase {
     func testEveryEventSurvivesBeingWrittenAndRead() {
         let events: [RunEvent] = [
             fix(1.25, north: 120, east: -40), .altitude(t: 2, relative: -3.5), .cadence(t: 3, spm: 172),
-            .cadence(t: 4, spm: nil), .tick(t: 5), .pause(t: 6), .resume(t: 7, sensorsRestarted: true),
+            .cadence(t: 4, spm: nil), .heartRate(t: 4.5, bpm: 148), .tick(t: 5), .pause(t: 6), .resume(t: 7, sensorsRestarted: true),
             .resume(t: 8, sensorsRestarted: false), .finish(t: 9)
         ]
         let read = events.compactMap { RunEvent(line: Substring($0.line)) }
         XCTAssertEqual(read.count, events.count)
         XCTAssertEqual(read.map(\.line), events.map(\.line))
         XCTAssertEqual(read.dropFirst(), events.dropFirst())
-        for bad in ["", "f,1,2", "x,1", "f,1,,3,4,5,6,7", "p,", "r,5"] {
+        for bad in ["", "f,1,2", "x,1", "f,1,,3,4,5,6,7", "p,", "r,5", "h,5", "h,5,", "h,5,14.5"] {
             XCTAssertNil(RunEvent(line: Substring(bad)), bad)
         }
     }

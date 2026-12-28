@@ -48,6 +48,7 @@ struct SettingsScreen: View {
         }
         .navigationBarTitleDisplayMode(.large)
         .task { await settingsStore.loadStravaStatus(apiClient: apiClient) }
+        .task { await settingsStore.loadCoachHeartRate(apiClient: apiClient) }
         .alert("Disconnect Strava?", isPresented: $showDisconnectAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Disconnect", role: .destructive) {
@@ -125,11 +126,24 @@ struct SettingsScreen: View {
                 get: { settingsStore.weightKg },
                 set: { settingsStore.weightKg = $0 }
             ),
+            coachReadsHeartRate: coachReadsHeartRate,
+            coachHeartRateFailed: settingsStore.coachHeartRateFailed,
+            onSetCoachHeartRate: { allowed in
+                Task { await settingsStore.setCoachHeartRate(allowed, apiClient: apiClient) }
+            },
             weatherPreview: Binding(
                 get: { weatherStore.debugCondition },
                 set: { weatherStore.debugCondition = $0 }
             )
         )
+    }
+
+    private var coachReadsHeartRate: Bool? {
+        switch settingsStore.coachHeartRate {
+        case .allowed:            return true
+        case .refused:            return false
+        case .unknown, .notAsked: return nil
+        }
     }
 
     private var accountSection: some View {

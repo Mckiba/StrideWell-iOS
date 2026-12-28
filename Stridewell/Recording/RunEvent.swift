@@ -28,6 +28,8 @@ nonisolated enum RunEvent: Equatable, Sendable {
     case altitude(t: Double, relative: Double)
     /// Steps per minute counting both feet; nil when not stepping.
     case cadence(t: Double, spm: Double?)
+    /// Beats per minute from the athlete's sensor.
+    case heartRate(t: Double, bpm: Int)
     /// Proof of life, so a run with no GPS still knows how long it lasted.
     case tick(t: Double)
     case pause(t: Double)
@@ -41,6 +43,7 @@ nonisolated enum RunEvent: Equatable, Sendable {
         case .fix(let fix):          return fix.t
         case .altitude(let t, _):    return t
         case .cadence(let t, _):     return t
+        case .heartRate(let t, _):   return t
         case .tick(let t):           return t
         case .pause(let t):          return t
         case .resume(let t, _):      return t
@@ -64,6 +67,8 @@ nonisolated extension RunEvent {
             return "a,\(Self.text(t)),\(Self.text(relative))"
         case .cadence(let t, let spm):
             return "c,\(Self.text(t)),\(spm.map { Self.text($0) } ?? "")"
+        case .heartRate(let t, let bpm):
+            return "h,\(Self.text(t)),\(bpm)"
         case .tick(let t):
             return "t,\(Self.text(t))"
         case .pause(let t):
@@ -94,6 +99,9 @@ nonisolated extension RunEvent {
         case "c":
             guard numbers.count == 2 else { return nil }
             self = .cadence(t: t, spm: numbers[1])
+        case "h":
+            guard numbers.count == 2, let bpm = numbers[1].flatMap({ Int(exactly: $0) }) else { return nil }
+            self = .heartRate(t: t, bpm: bpm)
         case "t": self = .tick(t: t)
         case "p": self = .pause(t: t)
         case "r":

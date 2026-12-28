@@ -52,6 +52,7 @@ enum APIEndpoints {
     static let profileFitness    = "/profile/fitness"
     static let profileUnits      = "/profile/units"
     static let proactivePreferences = "/profile/proactive-preferences"
+    static let coachHeartRate    = "/profile/coach-heart-rate"
 
     // MARK: Chat (M10, M14)
     static let chatMessage       = "/chat/message"

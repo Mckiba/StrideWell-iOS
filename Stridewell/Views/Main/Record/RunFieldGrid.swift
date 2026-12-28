@@ -56,6 +56,7 @@ struct RunPageEditor: View {
     let format: RunFormat
     /// Calories need a weight, which is set in Settings.
     let showsCalories: Bool
+    var showsHeartRate = false
 
     @Environment(\.dismiss) private var dismiss
 
@@ -111,7 +112,13 @@ struct RunPageEditor: View {
     }
 
     private var choices: [RunField] {
-        RunField.allCases.filter { $0 != .calories || showsCalories }
+        RunField.allCases.filter { field in
+            switch field {
+            case .calories:  return showsCalories
+            case .heartRate: return showsHeartRate
+            default:         return true
+            }
+        }
     }
 }
 

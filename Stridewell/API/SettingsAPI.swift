@@ -33,6 +33,27 @@ extension APIClient {
     func setMeasurementSystem(_ system: UnitSystem) async -> ApiResult<UserUnitsResponse> {
         await request("PUT", path: APIEndpoints.profileUnits, body: UserUnitsRequest(measurement_system: system.rawValue))
     }
+
+    /// GET /profile/coach-heart-rate
+    func coachHeartRate() async -> ApiResult<CoachHeartRateResponse> {
+        await get(path: APIEndpoints.coachHeartRate)
+    }
+
+    /// PUT /profile/coach-heart-rate
+    func setCoachHeartRate(_ allowed: Bool) async -> ApiResult<CoachHeartRateResponse> {
+        await request("PUT", path: APIEndpoints.coachHeartRate, body: CoachHeartRateRequest(allowed: allowed))
+    }
+}
+
+// MARK: - Heart rate DTOs
+
+struct CoachHeartRateRequest: Encodable {
+    let allowed: Bool
+}
+
+struct CoachHeartRateResponse: Decodable {
+    /// Nil until the athlete has been asked.
+    let allowed: Bool?
 }
 
 // MARK: - Units DTOs

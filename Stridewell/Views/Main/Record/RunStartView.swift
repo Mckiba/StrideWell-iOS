@@ -93,6 +93,7 @@ struct RunStartView: View {
             goal: store.goal,
             sport: Binding(get: { store.sport }, set: { store.sport = $0 }),
             signal: recorder.signal,
+            sensor: recorder.heartRate,
             format: RunFormat(unit: settingsStore.unitSystem),
             camera: camera,
             look: $look,
@@ -126,6 +127,7 @@ struct RunStartView: View {
         .sheet(isPresented: $showsSettings) {
             RunSettingsSheet(
                 settings: recorder.settings,
+                sensor: recorder.heartRate,
                 format: RunFormat(unit: settingsStore.unitSystem),
                 showsCalories: settingsStore.calorieWeightKg != nil,
                 onSetCues: { recorder.setSpeaksCues($0) }
@@ -166,6 +168,7 @@ struct RunStartContent<MapContent: View>: View {
     let goal: RunGoal?
     @Binding var sport: RecordedSport
     let signal: GPSSignal
+    var sensor: HeartRateSensor?
     let format: RunFormat
     let camera: RunMapCamera
     @Binding var look: RunMapLook
@@ -193,6 +196,7 @@ struct RunStartContent<MapContent: View>: View {
                 card
                 HStack {
                     Spacer()
+                    if let sensor, sensor.device != nil { HeartRateChip(bpm: sensor.bpm) }
                     GPSChip(signal: signal)
                 }
                 .linesUpMapLogo(camera)

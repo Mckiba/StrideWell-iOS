@@ -109,6 +109,37 @@ final class SettingsStore {
         return canUploadToStrava
     }
 
+    // MARK: - Heart Rate and the Coach
+
+    enum CoachHeartRate: Equatable {
+        /// Not loaded yet.
+        case unknown
+        case notAsked, allowed, refused
+    }
+
+    /// Whether the coach, an AI, may read the athlete's heart rate.
+    private(set) var coachHeartRate = CoachHeartRate.unknown
+    /// The last answer didn't reach the backend.
+    private(set) var coachHeartRateFailed = false
+
+    func loadCoachHeartRate(apiClient: APIClient) async {
+        guard case .success(let response) = await apiClient.coachHeartRate() else { return }
+        coachHeartRate = response.allowed.map { $0 ? .allowed : .refused } ?? .notAsked
+        coachHeartRateFailed = false
+    }
+
+    /// Goes back to the old answer when the new one can't be saved, so the app
+    /// never claims a choice that isn't in effect.
+    func setCoachHeartRate(_ allowed: Bool, apiClient: APIClient) async {
+        let previous = coachHeartRate
+        coachHeartRate = allowed ? .allowed : .refused
+        coachHeartRateFailed = false
+        if case .failure = await apiClient.setCoachHeartRate(allowed) {
+            coachHeartRate = previous
+            coachHeartRateFailed = true
+        }
+    }
+
     // MARK: - Unit System Preference
 
     var unitSystem: UnitSystem {
@@ -146,6 +177,8 @@ final class SettingsStore {
         uploadsToStrava = false
         canUploadToStrava = nil
         wasRefusedByStrava = false
+        coachHeartRate = .unknown
+        coachHeartRateFailed = false
     }
 
     // MARK: - Coaching Notifications (Phase 5)

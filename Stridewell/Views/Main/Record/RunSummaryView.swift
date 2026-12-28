@@ -224,6 +224,8 @@ struct RunSummaryContent<MapContent: View>: View {
             RunStat(label: "Time", value: format.time(metrics.moving)),
             format.averagePace(metrics),
             format.climbed(metrics),
+            format.averageHeartRate(metrics),
+            format.maxHeartRate(metrics),
             format.cadence(metrics.averageCadence),
             format.calories(metrics, weightKg: weightKg)
         ].compactMap { $0 }
@@ -278,9 +280,10 @@ struct RunSummaryContent<MapContent: View>: View {
 
     private var splits: some View {
         let showsClimb = laps.contains { $0.gain != nil }
+        let showsHeartRate = laps.contains { $0.averageHeartRate != nil }
         return section("Splits") {
             RunTable(
-                header: [format.lapName, "Pace"] + (showsClimb ? ["Elev"] : []),
+                header: [format.lapName, "Pace"] + (showsClimb ? ["Elev"] : []) + (showsHeartRate ? ["HR"] : []),
                 rows: laps.enumerated().map { index, lap in
                     let isWhole = lap.distance >= session.lapLength * 0.99
                     let name = isWhole ? "\(index + 1)" : format.distance(lap.distance)
@@ -290,6 +293,7 @@ struct RunSummaryContent<MapContent: View>: View {
                         return "\(number == "0" ? "" : net < 0 ? "-" : "+")\(number) \(format.climbUnit)"
                     }
                     return [name, format.pace(lap.pace)] + (showsClimb ? [climb ?? RunFormat.missing] : [])
+                        + (showsHeartRate ? [lap.averageHeartRate.map(String.init) ?? RunFormat.missing] : [])
                 },
                 boldColumn: 1
             )

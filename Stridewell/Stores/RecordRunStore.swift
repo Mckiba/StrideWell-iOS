@@ -141,6 +141,7 @@ final class RecordRunStore {
     /// Signing out keeps an unfinished run on the phone for the next sign-in.
     func signedOut() {
         recorder.leave()
+        recorder.heartRate.forget()
         close()
         sport = .run
         nextWorkout = nil

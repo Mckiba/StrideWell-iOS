@@ -127,7 +127,7 @@ struct RunPausedContent<MapContent: View>: View {
                     let target = [format.remaining(progress), format.estimatedFinish(progress)].compactMap { $0 }
                     if !target.isEmpty { RunStatGrid(stats: target) }
                     let rest = [
-                        format.climbed(metrics), format.cadence(metrics.averageCadence),
+                        format.climbed(metrics), format.averageHeartRate(metrics), format.cadence(metrics.averageCadence),
                         format.calories(metrics, weightKg: weightKg)
                     ].compactMap { $0 }
                     if !rest.isEmpty { RunStatGrid(stats: rest, columns: 3) }
