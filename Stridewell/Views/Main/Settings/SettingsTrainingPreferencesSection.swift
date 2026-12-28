@@ -13,6 +13,10 @@ struct SettingsTrainingPreferencesSection: View {
     @Binding var appTheme: AppTheme
     @Binding var estimatesCalories: Bool
     @Binding var weightKg: Double?
+    /// Nil hides the row: the athlete hasn't been asked yet.
+    var coachReadsHeartRate: Bool?
+    var coachHeartRateFailed = false
+    var onSetCoachHeartRate: (Bool) -> Void = { _ in }
     /// Overrides the live WeatherKit condition for preview purposes.
     /// nil = use live weather; .rain/.snow = force that effect on the dashboard.
     @Binding var weatherPreview: StormCondition?
@@ -34,6 +38,10 @@ struct SettingsTrainingPreferencesSection: View {
                     Divider()
                     caloriesRow
                     Divider()
+                    if let coachReadsHeartRate {
+                        heartRateRow(coachReadsHeartRate)
+                        Divider()
+                    }
                     themeRow
                     Divider()
                     reflectionToggle
@@ -149,6 +157,24 @@ struct SettingsTrainingPreferencesSection: View {
         .padding(.vertical, Spacing.sm)
     }
 
+    private func heartRateRow(_ isOn: Bool) -> some View {
+        Toggle(isOn: Binding(get: { isOn }, set: onSetCoachHeartRate)) {
+            VStack(alignment: .leading, spacing: Spacing.xs) {
+                Text("Heart rate for your coach")
+                    .font(.cardTitle)
+                Text("Lets your AI coach read the heart rate from your runs")
+                    .font(.cardCaption)
+                    .foregroundStyle(.secondary)
+                if coachHeartRateFailed {
+                    Text("Couldn't save the change. Check your connection.")
+                        .font(.cardCaption)
+                        .foregroundStyle(.red)
+                }
+            }
+        }
+        .padding(.vertical, Spacing.sm)
+    }
+
     private var themeRow: some View {
         HStack {
             VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -228,6 +254,7 @@ struct SettingsTrainingPreferencesSection: View {
         appTheme: .constant(.device),
         estimatesCalories: .constant(true),
         weightKg: .constant(70),
+        coachReadsHeartRate: true,
         weatherPreview: .constant(nil)
     )
     .padding()
