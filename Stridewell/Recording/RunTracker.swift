@@ -2,8 +2,8 @@
 //  RunTracker.swift
 //  Stridewell
 //
-//  Turns recording events into a run: distance, pace, climbing, cadence, laps
-//  and the track. It makes no system calls, so a recording can be replayed.
+//  Turns recording events into a run: distance, pace, climbing, cadence, heart
+//  rate, laps and the track. It makes no system calls, so a recording can be replayed.
 //
 
 import Foundation
@@ -17,6 +17,7 @@ nonisolated struct TrackPoint: Equatable, Sendable {
     /// Metres run so far.
     let distance: Double
     let cadence: Double?
+    let heartRate: Int?
     let gpsAltitude: Double?
     let barometer: Double?
     /// Changes when the barometer starts from zero again.
@@ -32,6 +33,8 @@ nonisolated struct RunLap: Equatable, Sendable {
     var gain: Double?
     var loss: Double?
     var cadence: Double?
+    var averageHeartRate: Int?
+    var maxHeartRate: Int?
 
     /// Seconds per kilometre.
     var pace: Double? { distance > 0 ? moving / (distance / 1000) : nil }
@@ -55,6 +58,9 @@ nonisolated struct RunMetrics: Equatable, Sendable {
     var loss: Double?
     var cadence: Double?
     var averageCadence: Double?
+    var heartRate: Int?
+    var averageHeartRate: Int?
+    var maxHeartRate: Int?
 }
 
 // MARK: - Tracker
@@ -76,6 +82,10 @@ nonisolated struct RunTracker: Sendable {
         static let fixAge = 10.0
         /// Seconds without a step count before cadence is hidden.
         static let cadenceAge = 12.0
+        /// Seconds a heart rate reading counts for.
+        static let heartRateAge = 5.0
+        /// Share of the moving time a sensor must cover to describe it.
+        static let heartRateCoverage = 0.5
         /// Seconds of running before there is a current pace.
         static let shortestPaceWindow = 5.0
         /// Metres before an average pace means anything.
@@ -120,6 +130,13 @@ nonisolated struct RunTracker: Sendable {
     private var steps = StepTotal()
     private var lapSteps = StepTotal()
 
+    // Heart rate
+    private var heartRate: (t: Double, bpm: Int)?
+    /// From when the reading still has to be counted; nil while paused.
+    private var uncountedFrom: Double?
+    private var beats = BeatTotal()
+    private var lapBeats = BeatTotal()
+
     // Current lap
     private var lapStart = LapStart()
 
@@ -131,6 +148,25 @@ nonisolated struct RunTracker: Sendable {
         mutating func add(_ spm: Double, for duration: Double) {
             weighted += spm * duration
             seconds += duration
+        }
+    }
+
+    private struct BeatTotal: Sendable {
+        var weighted = 0.0
+        var seconds = 0.0
+        var highest = 0
+
+        mutating func add(_ bpm: Int, for duration: Double) {
+            weighted += Double(bpm) * duration
+            seconds += duration
+            highest = max(highest, bpm)
+        }
+
+        /// Nil when a sensor was on for too little of it, so a strap that
+        /// connects near the end doesn't speak for the whole run.
+        func result(moving: Double) -> (average: Int, highest: Int)? {
+            guard seconds > 0, seconds >= moving * Limits.heartRateCoverage else { return nil }
+            return (Int((weighted / seconds).rounded()), highest)
         }
     }
 
@@ -166,6 +202,10 @@ nonisolated struct RunTracker: Sendable {
             barometerClimb.add(relative)
         case .cadence(let t, let spm):
             if let spm, spm > 0, spm <= 300 { cadence = (t, spm) } else { cadence = nil }
+        case .heartRate(let t, let bpm):
+            countBeats(until: t)
+            heartRate = (t, bpm)
+            uncountedFrom = pausedAt == nil ? t : nil
         case .tick:
             break
         case .pause(let t):
@@ -183,6 +223,8 @@ nonisolated struct RunTracker: Sendable {
     private mutating func pause(at t: Double) {
         guard pausedAt == nil else { return }
         settle()
+        countBeats(until: t)
+        uncountedFrom = nil
         pausedAt = max(t, stretchStart, points.last?.t ?? 0)
         cadence = nil
     }
@@ -203,6 +245,8 @@ nonisolated struct RunTracker: Sendable {
 
     private mutating func finish(at t: Double) {
         settle()
+        countBeats(until: t)
+        uncountedFrom = nil
         // A run finished from a pause ended when the pause began.
         let end = pausedAt ?? t
         pausedAt = nil
@@ -295,6 +339,7 @@ nonisolated struct RunTracker: Sendable {
             longitude: fix.longitude,
             distance: distance,
             cadence: spm,
+            heartRate: heartRate(at: fix.t),
             gpsAltitude: fix.altitudeAccuracy > 0 ? fix.altitude : nil,
             barometer: barometer,
             barometerRun: barometerRun,
@@ -343,16 +388,21 @@ nonisolated struct RunTracker: Sendable {
 
     private mutating func closeLap(at t: Double, distance end: Double) {
         let moving = movingTime(at: t)
+        countBeats(until: t)
+        let heart = lapBeats.result(moving: moving - lapStart.moving)
         laps.append(RunLap(
             distance: end - lapStart.distance,
             elapsed: t - lapStart.t,
             moving: moving - lapStart.moving,
             gain: gain.map { max($0 - lapStart.gain, 0) },
             loss: loss.map { max($0 - lapStart.loss, 0) },
-            cadence: lapSteps.average
+            cadence: lapSteps.average,
+            averageHeartRate: heart?.average,
+            maxHeartRate: heart?.highest
         ))
         lapStart = LapStart(t: t, moving: moving, distance: end, gain: gain ?? 0, loss: loss ?? 0)
         lapSteps = StepTotal()
+        lapBeats = BeatTotal()
     }
 
     private mutating func closeLastLap(at end: Double) {
@@ -396,6 +446,10 @@ nonisolated struct RunTracker: Sendable {
         metrics.loss = loss
         metrics.cadence = pausedAt == nil && finishedAt == nil ? cadence(at: t) : nil
         metrics.averageCadence = steps.average
+        metrics.heartRate = finishedAt == nil ? heartRate(at: t) : nil
+        let heart = beats.result(moving: metrics.moving)
+        metrics.averageHeartRate = heart?.average
+        metrics.maxHeartRate = heart?.highest
         return metrics
     }
 
@@ -420,6 +474,23 @@ nonisolated struct RunTracker: Sendable {
     private func cadence(at t: Double) -> Double? {
         guard let cadence, t - cadence.t <= Limits.cadenceAge else { return nil }
         return cadence.spm
+    }
+
+    // MARK: - Heart rate
+
+    /// Counts the last reading for the time it held.
+    private mutating func countBeats(until t: Double) {
+        guard let heartRate, let from = uncountedFrom else { return }
+        let end = min(t, heartRate.t + Limits.heartRateAge)
+        guard end > from else { return }
+        beats.add(heartRate.bpm, for: end - from)
+        lapBeats.add(heartRate.bpm, for: end - from)
+        uncountedFrom = end
+    }
+
+    private func heartRate(at t: Double) -> Int? {
+        guard let heartRate, t - heartRate.t <= Limits.heartRateAge else { return nil }
+        return heartRate.bpm
     }
 
     // MARK: - Altitude profile

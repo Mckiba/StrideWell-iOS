@@ -81,6 +81,21 @@ struct RunFormat {
         spm.map { RunStat(label: "Cadence", value: "\(Int($0.rounded()))", unit: "spm") }
     }
 
+    /// During a run: "--" while the athlete's sensor has nothing to say.
+    func heartRate(_ metrics: RunMetrics, hasSensor: Bool) -> RunStat? {
+        guard hasSensor || metrics.heartRate != nil else { return nil }
+        return RunStat(label: "Heart Rate", value: metrics.heartRate.map(String.init) ?? Self.missing,
+                       unit: metrics.heartRate == nil ? "" : "bpm")
+    }
+
+    func averageHeartRate(_ metrics: RunMetrics) -> RunStat? {
+        metrics.averageHeartRate.map { RunStat(label: "Avg. HR", value: "\($0)", unit: "bpm") }
+    }
+
+    func maxHeartRate(_ metrics: RunMetrics) -> RunStat? {
+        metrics.maxHeartRate.map { RunStat(label: "Max HR", value: "\($0)", unit: "bpm") }
+    }
+
     func calories(_ metrics: RunMetrics, weightKg: Double?) -> RunStat? {
         weightKg.map {
             RunStat(label: "Calories", value: "\(Calories.estimate(distance: metrics.distance, weightKg: $0))",
@@ -126,6 +141,7 @@ struct RunFormat {
         case .time:            return "Time"
         case .remaining:       return "Remaining"
         case .estimatedFinish: return "Est. finish"
+        case .heartRate:       return "Heart Rate"
         case .cadence:         return "Cadence"
         case .climbed:         return "Climbed"
         case .descended:       return "Descended"
@@ -147,6 +163,7 @@ struct RunFormat {
         case .time:            stat = RunStat(label: name(field), value: time(metrics.moving))
         case .remaining:       stat = remaining(progress)
         case .estimatedFinish: stat = estimatedFinish(progress)
+        case .heartRate:       stat = heartRate(metrics, hasSensor: true)
         case .cadence:         stat = cadence(metrics.cadence)
         case .climbed:         stat = climbed(metrics)
         case .descended:       stat = descended(metrics)

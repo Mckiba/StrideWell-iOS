@@ -10,7 +10,7 @@ import Foundation
 nonisolated enum RunField: String, CaseIterable, Identifiable, Sendable {
     case pace, averagePace, lapPace, lastLapPace
     case distance, time, remaining, estimatedFinish
-    case cadence, climbed, descended, calories
+    case heartRate, cadence, climbed, descended, calories
     case timeOfDay
 
     var id: String { rawValue }

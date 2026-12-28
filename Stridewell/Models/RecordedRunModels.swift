@@ -19,6 +19,8 @@ nonisolated struct RecordedRunRequest: Codable, Equatable, Sendable {
         let moving_time_s: Int
         let elevation_gain_m: Double?
         let avg_cadence_spm: Int?
+        var avg_hr_bpm: Int? = nil
+        var max_hr_bpm: Int? = nil
     }
 
     /// One value per point in every array.
@@ -31,6 +33,8 @@ nonisolated struct RecordedRunRequest: Codable, Equatable, Sendable {
         let cadence: [Double?]?
         /// What measured `alt`: "barometer" or "gps".
         var alt_source: String? = nil
+        /// Beats per minute.
+        var hr: [Int?]? = nil
     }
 
     let id: String
@@ -43,6 +47,9 @@ nonisolated struct RecordedRunRequest: Codable, Equatable, Sendable {
     let elevation_gain_m: Double?
     let elevation_loss_m: Double?
     let avg_cadence_spm: Int?
+    /// Missing when a sensor covered less than half of the run.
+    var avg_hr_bpm: Int? = nil
+    var max_hr_bpm: Int? = nil
     let calories_kcal: Int?
     let workout: WorkoutLink?
     let goal: RunGoal?
@@ -91,6 +98,8 @@ nonisolated extension RecordedRunRequest {
         elevation_gain_m = metrics.gain.map { Self.round($0, 1) }
         elevation_loss_m = metrics.loss.map { Self.round($0, 1) }
         avg_cadence_spm = metrics.averageCadence.map { Int($0.rounded()) }
+        avg_hr_bpm = metrics.averageHeartRate
+        max_hr_bpm = metrics.maxHeartRate
         calories_kcal = weightKg.map { Calories.estimate(distance: metrics.distance, weightKg: $0) }
         workout = session.workout.map { WorkoutLink(plan_date: $0.planDate) }
         goal = session.workout == nil ? session.goal : nil
@@ -100,7 +109,9 @@ nonisolated extension RecordedRunRequest {
                 elapsed_time_s: Int(lap.elapsed.rounded()),
                 moving_time_s: Int(lap.moving.rounded()),
                 elevation_gain_m: lap.gain.map { Self.round($0, 1) },
-                avg_cadence_spm: lap.cadence.map { Int($0.rounded()) }
+                avg_cadence_spm: lap.cadence.map { Int($0.rounded()) },
+                avg_hr_bpm: lap.averageHeartRate,
+                max_hr_bpm: lap.maxHeartRate
             )
         }
         pauses = tracker.pauses.prefix(Self.maxPauses).map {
@@ -113,7 +124,8 @@ nonisolated extension RecordedRunRequest {
             dist: points.map { Self.round($0.distance, 1) },
             alt: hasAltitude ? kept.map { index in altitudes[index].map { Self.round($0, 1) } } : nil,
             cadence: hasCadence ? points.map { $0.cadence.map { $0.rounded() } } : nil,
-            alt_source: hasAltitude ? (tracker.usesBarometer ? "barometer" : "gps") : nil
+            alt_source: hasAltitude ? (tracker.usesBarometer ? "barometer" : "gps") : nil,
+            hr: points.contains { $0.heartRate != nil } ? points.map(\.heartRate) : nil
         )
         upload_to_strava = uploadsToStrava ? true : nil
     }

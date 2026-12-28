@@ -277,12 +277,7 @@ struct GPSChip: View {
             Text(text)
                 .font(.sofiaSans(size: 15, weight: .semibold))
         }
-        .foregroundStyle(RecordColor.ink)
-        .padding(.horizontal, 10)
-        .frame(height: 30)
-        .background(RecordColor.chip.opacity(0.94), in: RoundedRectangle(cornerRadius: 8))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
+        .mapChip(text)
     }
 
     private var text: String {
@@ -305,6 +300,33 @@ struct GPSChip: View {
 
     private var color: Color {
         signal.isGoodEnough ? Color(hex: "#1F8A4C") : Color(hex: "#C2410C")
+    }
+}
+
+/// Shows before the run whether the athlete's sensor is working.
+struct HeartRateChip: View {
+    let bpm: Int?
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "heart.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(bpm == nil ? RecordColor.ink.opacity(0.4) : Color(hex: "#C5281C"))
+            Text("\(bpm.map(String.init) ?? RunFormat.missing) bpm")
+                .font(.sofiaSans(size: 15, weight: .semibold).monospacedDigit())
+        }
+        .mapChip(bpm.map { "Heart rate \($0)" } ?? "No heart rate yet")
+    }
+}
+
+private extension View {
+    func mapChip(_ label: String) -> some View {
+        foregroundStyle(RecordColor.ink)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(RecordColor.chip.opacity(0.94), in: RoundedRectangle(cornerRadius: 8))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
     }
 }
 
