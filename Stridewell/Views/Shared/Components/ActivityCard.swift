@@ -61,7 +61,7 @@ struct ActivityCardContent: View {
         let unit = settingsStore.unitSystem
         return CardStatRow(stats: [
             ("DISTANCE", FormatUtils.distance(run.distance_m, unit: unit)),
-            ("TIME", FormatUtils.duration(run.duration_s)),
+            ("TIME", FormatUtils.duration(run.runningTime)),
             ("AVG PACE", run.avg_pace_s_per_km.map { FormatUtils.pace($0, unit: unit) } ?? "—"),
         ])
     }

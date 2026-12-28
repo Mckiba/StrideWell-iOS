@@ -195,7 +195,7 @@ struct WorkoutCard: View {
     }
 
     private func actualTime(_ run: Run) -> String {
-        FormatUtils.duration(run.duration_s)
+        FormatUtils.duration(run.runningTime)
     }
 
     private func actualPace(_ run: Run) -> String {

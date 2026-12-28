@@ -16,7 +16,7 @@ struct WaitingRunCard: View {
     @State private var asksToDelete = false
 
     /// The run as the activity list will show it once it has uploaded.
-    private var preview: Run {
+    var preview: Run {
         let request = run.request
         return Run(
             id: run.id,
@@ -29,7 +29,8 @@ struct WaitingRunCard: View {
             avg_pace_s_per_km: request.distance_m > 0
                 ? Double(request.moving_time_s) / (request.distance_m / 1000) : nil,
             elevation_gain_m: request.elevation_gain_m ?? 0,
-            route: RunRoute(summary_polyline: run.polyline)
+            route: RunRoute(summary_polyline: run.polyline),
+            moving_time_s: request.moving_time_s
         )
     }
 

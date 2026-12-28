@@ -301,7 +301,7 @@ struct RunDetailScreen: View {
 //                Spacer()
                 ActivityStat(label: "AVG PACE",  value: run.avg_pace_s_per_km.map { FormatUtils.pace($0, unit: unit) } ?? "—")
                 Spacer()
-                ActivityStat(label: "TIME",      value: FormatUtils.duration(run.duration_s))
+                ActivityStat(label: "TIME",      value: FormatUtils.duration(run.runningTime))
                 Spacer()
                 ActivityStat(label: "CALORIES",  value: run.calories_kcal.map { "\($0) kcal" } ?? "—")
             }
@@ -347,7 +347,7 @@ struct RunDetailScreen: View {
                 statRow("Distance",       FormatUtils.distance(run.distance_m, unit: unit))
                 statRow("Avg Pace",       run.avg_pace_s_per_km.map { FormatUtils.pace($0, unit: unit) } ?? "—")
                 statRow("Fastest Pace",   run.best_pace_s_per_km.map { FormatUtils.pace($0, unit: unit) } ?? "—")
-                statRow("Running Time",   FormatUtils.duration(run.duration_s))
+                statRow("Running Time",   FormatUtils.duration(run.runningTime))
                 statRow("Elapsed Time",   run.elapsed_time_s.map { FormatUtils.duration($0) } ?? "—")
                 statRow("Calories",       run.calories_kcal.map { "\($0) kcal" } ?? "—")
                 statRow("Avg Cadence",    run.avg_cadence_spm.map { "\($0) spm" } ?? "—")
