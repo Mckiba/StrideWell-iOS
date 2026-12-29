@@ -36,6 +36,8 @@ final class AuthStore {
     // MARK: - Actions
 
     func signIn(session: AuthSessionResponse) {
+        clearPreviousAccount(before: session.user_id)
+
         KeychainStore.saveToken(session.access_token)
         KeychainStore.saveRefreshToken(session.refresh_token)
         if let expiresAt = session.expires_at {
@@ -53,6 +55,8 @@ final class AuthStore {
 
     /// Compatibility helper for call sites that only have a token.
     func signIn(token: String, userId: String) {
+        clearPreviousAccount(before: userId)
+
         KeychainStore.saveToken(token)
         KeychainStore.deleteRefreshToken()
         KeychainStore.deleteAccessTokenExpiry()
@@ -82,10 +86,16 @@ final class AuthStore {
         accessTokenExpiresAt = expiresAt
     }
 
-    /// Fires on every transition to signed-out — explicit sign-out and the
-    /// unrecoverable-401 path alike — carrying the user id that was signed in.
+    /// Fires whenever an account leaves the phone: explicit sign-out, the
+    /// unrecoverable-401 path, and a sign-in that replaces it. Carries its user id.
     /// StridewellApp uses it to tear down every user-scoped store in one place.
     @ObservationIgnored var onSignedOut: (@MainActor (String?) -> Void)?
+
+    /// A password reset link can sign in someone else without a sign-out first.
+    private func clearPreviousAccount(before nextUserId: String) {
+        guard isAuthenticated, userId != nextUserId else { return }
+        onSignedOut?(userId)
+    }
 
     func signOut() {
         let previousUserId = userId

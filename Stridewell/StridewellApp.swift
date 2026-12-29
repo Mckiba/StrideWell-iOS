@@ -124,6 +124,7 @@ struct StridewellApp: App {
             tokenProvider: { store.token },
             refreshTokenProvider: { store.refreshToken },
             accessTokenExpiryProvider: { store.accessTokenExpiresAt },
+            accountProvider: { store.userId },
             onSessionRefreshed: { session in
                 store.updateSession(
                     accessToken: session.access_token,
@@ -146,8 +147,8 @@ struct StridewellApp: App {
         WindowGroup {
             RootView(authStore: authStore, onboardingStore: onboardingStore)
                 .task {
-                    // Every user-scoped store is torn down here so the explicit
-                    // sign-out and the unrecoverable-401 path behave identically.
+                    // Every user-scoped store is torn down here so sign-out, the
+                    // unrecoverable-401 path and an account switch behave identically.
                     authStore.onSignedOut = { previousUserId in
                         chatStore.reset()
                         planStore.reset()
@@ -208,10 +209,10 @@ struct StridewellApp: App {
                         await uploadRecordedRuns()
                     }
                 }
-                .onChange(of: authStore.isAuthenticated) { _, isAuthenticated in
+                .onChange(of: authStore.userId) { _, userId in
                     // Re-register the cached APNs token right after a login — the
                     // delegate callback that first delivered it won't fire again.
-                    guard isAuthenticated else { return }
+                    guard userId != nil else { return }
                     registerCachedDeviceToken()
                     Task { await uploadRecordedRuns() }
                 }

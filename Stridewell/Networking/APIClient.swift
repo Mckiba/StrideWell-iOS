@@ -21,6 +21,8 @@ final class APIClient {
         /// A transient error (no network, timeout, 5xx, 429). The session is
         /// still valid — the caller should surface a retryable error, not log out.
         case transientFailed
+        /// Someone else signed in, or the athlete signed out, meanwhile.
+        case accountChanged
         /// No refresh token stored, so a 401 cannot be recovered.
         case noRefreshToken
     }
@@ -32,6 +34,7 @@ final class APIClient {
     private let tokenProvider: () -> String?
     private let refreshTokenProvider: () -> String?
     private let accessTokenExpiryProvider: () -> Int?
+    private let accountProvider: () -> String?
     private let onSessionRefreshed: (AuthSessionResponse) -> Void
     private let onUnauthorized: () -> Void
     private let refreshSkewSeconds: Int = 300
@@ -46,6 +49,7 @@ final class APIClient {
         tokenProvider: @escaping () -> String?,
         refreshTokenProvider: @escaping () -> String? = { nil },
         accessTokenExpiryProvider: @escaping () -> Int? = { nil },
+        accountProvider: @escaping () -> String? = { nil },
         onSessionRefreshed: @escaping (AuthSessionResponse) -> Void = { _ in },
         onUnauthorized: @escaping () -> Void,
         baseURL: URL = Config.baseURL,
@@ -54,6 +58,7 @@ final class APIClient {
         self.tokenProvider   = tokenProvider
         self.refreshTokenProvider = refreshTokenProvider
         self.accessTokenExpiryProvider = accessTokenExpiryProvider
+        self.accountProvider = accountProvider
         self.onSessionRefreshed = onSessionRefreshed
         self.onUnauthorized  = onUnauthorized
         self.baseURL         = baseURL
@@ -92,6 +97,7 @@ final class APIClient {
 
         var req = URLRequest(url: url)
         req.httpMethod = method
+        let account = accountProvider()
 
         if allowAutoRefresh && path != APIEndpoints.refreshSession && tokenProvider() != nil {
             // Only a proven-dead refresh token short-circuits here. On a transient
@@ -99,7 +105,9 @@ final class APIClient {
             // ahead and the 401 path deals with it if it isn't. Bailing out on
             // .authFailed avoids sending a doomed request and then burning a second
             // refresh (and, with rotation on, another link of the token chain).
-            if case .authFailed = await refreshSessionIfNeeded(force: false) {
+            let outcome = await refreshSessionIfNeeded(force: false)
+            guard accountProvider() == account else { return Self.accountChangedFailure() }
+            if case .authFailed = outcome {
                 if allowUnauthorizedHandler {
                     onUnauthorized()
                 }
@@ -128,13 +136,18 @@ final class APIClient {
         do {
             let (data, response) = try await session.data(for: req)
 
+            // A reply for the previous account must not reach the next one.
+            guard accountProvider() == account else { return Self.accountChangedFailure() }
+
             guard let http = response as? HTTPURLResponse else {
                 return .failure(status: 0, message: "Non-HTTP response")
             }
 
             if http.statusCode == 401 {
                 if retryOn401 && path != APIEndpoints.refreshSession && tokenProvider() != nil {
-                    switch await refreshSessionIfNeeded(force: true) {
+                    let outcome = await refreshSessionIfNeeded(force: true)
+                    guard accountProvider() == account else { return Self.accountChangedFailure() }
+                    switch outcome {
                     case .refreshed:
                         return await request(
                             method,
@@ -144,7 +157,7 @@ final class APIClient {
                             allowUnauthorizedHandler: allowUnauthorizedHandler,
                             retryOn401: false
                         )
-                    case .transientFailed:
+                    case .transientFailed, .accountChanged:
                         // The session is still valid — a transient failure blocked the
                         // refresh. Surface a retryable error instead of logging out.
                         return .failure(status: 0, message: "Couldn't reach the server. Please try again.")
@@ -189,6 +202,10 @@ final class APIClient {
         }
     }
 
+    private static func accountChangedFailure<T>() -> ApiResult<T> {
+        .failure(status: 0, message: "You're signed in to a different account now.")
+    }
+
     // MARK: - Session Refresh
 
     /// Proactively refreshes the session if the access token is near expiry.
@@ -222,6 +239,7 @@ final class APIClient {
             isOwner = true
             let created = Task { [weak self] () -> RefreshOutcome in
                 guard let self else { return .transientFailed }
+                let account = self.accountProvider()
                 var attempt = 0
                 while true {
                     let result: ApiResult<AuthSessionResponse> = await self.request(
@@ -232,6 +250,8 @@ final class APIClient {
                         allowUnauthorizedHandler: false,
                         retryOn401: false
                     )
+
+                    guard self.accountProvider() == account else { return .accountChanged }
 
                     switch result {
                     case .success(let response):

@@ -173,6 +173,8 @@ final class ChatStore {
     }
 
     func finishSending(success: Bool, errorMessage: String? = nil) {
+        // Cleared by a sign-out while the message was on its way.
+        guard isSending else { return }
         isSending = false
         if success {
             pendingMessage = nil

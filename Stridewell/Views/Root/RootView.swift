@@ -29,6 +29,8 @@ struct RootView: View {
                 MainContainerView()
             }
         }
+        // Another account gets new screens, so nothing the old ones hold is shown.
+        .id(authStore.userId)
         .animation(.easeInOut(duration: 0.2), value: authStore.authCheckComplete)
         .animation(.easeInOut(duration: 0.2), value: authStore.isAuthenticated)
         .animation(.easeInOut(duration: 0.2), value: onboardingStore.isComplete)
