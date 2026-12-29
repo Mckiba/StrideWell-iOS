@@ -26,6 +26,7 @@ final class RecordRunStore {
 
     let recorder: RunRecorder
     let uploads: RunUploadStore
+    let health: HealthExport
 
     // MARK: - Start screen
 
@@ -50,9 +51,10 @@ final class RecordRunStore {
     @ObservationIgnored private var nextWorkout: RunWorkout?
     @ObservationIgnored private var isUploading = false
 
-    init(recorder: RunRecorder, uploads: RunUploadStore) {
+    init(recorder: RunRecorder, uploads: RunUploadStore, health: HealthExport = HealthExport()) {
         self.recorder = recorder
         self.uploads = uploads
+        self.health = health
     }
 
     // MARK: - Opening
@@ -73,6 +75,7 @@ final class RecordRunStore {
     /// Returns to a run the app was closed in the middle of.
     func recover(userId: String?) {
         guard let userId, !recorder.isActive, !isPresented else { return }
+        Task { await health.addWaiting(for: userId) }
         recorder.recover(userId: userId)
         if recorder.isActive { isPresented = true }
     }
@@ -107,7 +110,7 @@ final class RecordRunStore {
 
     /// Writes the run to the phone, then waits a moment for the backend so the
     /// last screen can say what it made of the run.
-    func save(weightKg: Double?, uploadsToStrava: Bool = false, wait: Duration = .seconds(4),
+    func save(weightKg: Double?, uploadsToStrava: Bool = false, addsToHealth: Bool = false, wait: Duration = .seconds(4),
               upload: @escaping () async -> Void) async {
         guard !isSaving, let session = recorder.session, let tracker = recorder.tracker else { return }
         isSaving = true
@@ -123,6 +126,7 @@ final class RecordRunStore {
             return
         }
 
+        if addsToHealth { Task { await health.add(run) } }
         isUploading = true
         Task {
             await upload()
@@ -142,6 +146,7 @@ final class RecordRunStore {
     func signedOut() {
         recorder.leave()
         recorder.heartRate.forget()
+        health.forget()
         close()
         sport = .run
         nextWorkout = nil
