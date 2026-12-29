@@ -47,6 +47,10 @@ enum APIEndpoints {
     static let runDetail         = "/runs"          // GET /runs/:runId
     static let runAnalysis       = "/runs"          // GET /runs/:runId/analysis
 
+    // MARK: Routes to run
+    static let routes            = "/routes"        // GET, POST; DELETE /routes/:id
+    static let routesSuggest     = "/routes/suggest" // POST; GET /routes/suggest/:id
+
     // MARK: Analysis / Profile (V2 Phase 2)
     static let analysisWeekly    = "/analysis/weekly"
     static let profileFitness    = "/profile/fitness"

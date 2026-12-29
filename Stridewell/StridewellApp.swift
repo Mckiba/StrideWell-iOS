@@ -29,6 +29,7 @@ extension EnvironmentValues {
     @Entry var homeCardsStore: HomeCardsStore = EnvironmentDefaults.homeCardsStore
     @Entry var nextPlanStore: NextPlanStore = EnvironmentDefaults.nextPlanStore
     @Entry var recordRunStore: RecordRunStore = EnvironmentDefaults.recordRunStore
+    @Entry var routesStore: RoutesStore = EnvironmentDefaults.routesStore
 }
 
 /// Built once. SwiftUI reads a key's default each time `.environment(_:_:)` sets that key,
@@ -51,6 +52,7 @@ private enum EnvironmentDefaults {
     static let homeCardsStore = HomeCardsStore()
     static let nextPlanStore = NextPlanStore()
     static let recordRunStore = RecordRunStore(recorder: RunRecorder(sensors: NoSensors(), settings: RecordSettings()), uploads: RunUploadStore())
+    static let routesStore = RoutesStore()
 }
 
 // MARK: - Password Reset State
@@ -112,6 +114,7 @@ struct StridewellApp: App {
     @State private var homeCardsStore = HomeCardsStore()
     @State private var nextPlanStore = NextPlanStore()
     @State private var recordRunStore: RecordRunStore
+    @State private var routesStore = RoutesStore()
     @State private var pendingReset: PendingReset?
     private let apiClient: APIClient
     private let heatmapViewModel: HeatmapViewModel
@@ -159,7 +162,9 @@ struct StridewellApp: App {
                         homeCardsStore.reset()
                         nextPlanStore.reset()
                         recordRunStore.signedOut()
+                        routesStore.reset(userId: previousUserId)
                         settingsStore.forgetAthlete()
+                        URLCache.shared.removeAllCachedResponses()
                         if let previousUserId {
                             HeatmapCache().clearAll(userId: previousUserId)
                         }
@@ -193,6 +198,7 @@ struct StridewellApp: App {
                 .environment(\.homeCardsStore, homeCardsStore)
                 .environment(\.nextPlanStore, nextPlanStore)
                 .environment(\.recordRunStore, recordRunStore)
+                .environment(\.routesStore, routesStore)
                 .onReceive(NotificationCenter.default.publisher(for: .apnsTokenReceived)) { notification in
                     guard let token = notification.object as? String,
                           authStore.isAuthenticated else { return }
