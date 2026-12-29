@@ -12,6 +12,9 @@ struct SettingsConnectedAccountsSection: View {
     var onReconnect: () -> Void = {}
     var onDisconnect: () -> Void = {}
     var onRetry: () -> Void = {}
+    /// Nil on a device without Apple Health.
+    var health: HealthExport.Choice?
+    var onChangeHealth: (Bool) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -19,9 +22,36 @@ struct SettingsConnectedAccountsSection: View {
                 .font(.sectionTitle)
 
             CardView {
-                stravaRow
+                VStack(spacing: Spacing.md) {
+                    stravaRow
+                    if let health {
+                        Divider()
+                        healthRow(health)
+                    }
+                }
             }
         }
+    }
+
+    // MARK: - Apple Health Row
+
+    private func healthRow(_ choice: HealthExport.Choice) -> some View {
+        Toggle(isOn: Binding(get: { choice == .on || choice == .asking }, set: onChangeHealth)) {
+            HStack {
+                Image(systemName: "heart.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.pink)
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text("Apple Health")
+                        .font(.cardTitle)
+                    Text(choice.caption ?? "Runs you record are added as workouts.")
+                        .font(.cardCaption)
+                        .foregroundStyle(choice == .refused ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .disabled(choice == .asking)
     }
 
     // MARK: - Strava Row
@@ -150,6 +180,15 @@ struct SettingsConnectedAccountsSection: View {
     SettingsConnectedAccountsSection(
         stravaState: .connected(expiresAt: "2026-06-01T00:00:00Z", scope: "activity:read_all")
     )
+    .padding()
+}
+
+#Preview("Apple Health") {
+    VStack {
+        SettingsConnectedAccountsSection(stravaState: .disconnected, health: .off)
+        SettingsConnectedAccountsSection(stravaState: .disconnected, health: .on)
+        SettingsConnectedAccountsSection(stravaState: .disconnected, health: .refused)
+    }
     .padding()
 }
 
