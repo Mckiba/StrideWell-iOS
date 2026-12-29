@@ -7,6 +7,8 @@
 
 import ActivityKit
 import Foundation
+import UIKit
+import UserNotifications
 
 final class RunLiveActivity: RunLockScreen {
 
@@ -28,9 +30,9 @@ final class RunLiveActivity: RunLockScreen {
         )
     }
 
-    func update(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, reachedTarget: Bool) {
+    func update(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, isOffRoute: Bool, reachedTarget: Bool) {
         guard let activity else { return }
-        let content = Self.content(session, metrics: metrics, isPaused: isPaused)
+        let content = Self.content(session, metrics: metrics, isPaused: isPaused, isOffRoute: isOffRoute)
         var alert: AlertConfiguration?
         if reachedTarget, let target = session.target {
             alert = AlertConfiguration(
@@ -50,6 +52,34 @@ final class RunLiveActivity: RunLockScreen {
         }
     }
 
+    // MARK: - Off route
+
+    private static let offRouteId = "off-route"
+
+    /// A notification, or the card itself where those are turned off.
+    func warnOffRoute(_ session: RunSession, route: String, distance: Double) {
+        guard UIApplication.shared.applicationState != .active else { return }
+        let message = RunFormat(session).offRoute(distance, from: route)
+        change { [activity] in
+            let center = UNUserNotificationCenter.current()
+            if await center.notificationSettings().authorizationStatus == .authorized {
+                let content = UNMutableNotificationContent()
+                content.title = "Off route"
+                content.body = message
+                content.sound = .default
+                try? await center.add(UNNotificationRequest(identifier: Self.offRouteId, content: content, trigger: nil))
+            } else if let activity {
+                await activity.update(activity.content, alertConfiguration: AlertConfiguration(
+                    title: "Off route", body: "\(message)", sound: .default
+                ))
+            }
+        }
+    }
+
+    func clearOffRoute() {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self.offRouteId])
+    }
+
     func settle() async {
         await lastChange?.value
     }
@@ -64,7 +94,7 @@ final class RunLiveActivity: RunLockScreen {
 
     // MARK: - Content
 
-    static func content(_ session: RunSession, metrics: RunMetrics, isPaused: Bool,
+    static func content(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, isOffRoute: Bool = false,
                         now: Date = Date()) -> ActivityContent<RunActivityAttributes.ContentState> {
         let format = RunFormat(session)
         let progress = session.target.map { RunProgress(target: $0, metrics: metrics) }
@@ -79,7 +109,8 @@ final class RunLiveActivity: RunLockScreen {
                 remaining: format.remaining(progress).map { stat in
                     let amount = [stat.value, stat.unit].filter { !$0.isEmpty }.joined(separator: " ")
                     return progress?.isReached == true ? "\(amount) extra" : "\(amount) left"
-                }
+                },
+                isOffRoute: isOffRoute ? true : nil
             ),
             staleDate: now.addingTimeInterval(staleAfter)
         )

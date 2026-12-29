@@ -17,6 +17,7 @@ struct RunSetup: Equatable {
     let sport: RecordedSport
     let workout: RunWorkout?
     let goal: RunGoal?
+    var route: PlannedRoute?
     /// Metres per automatic lap.
     let lapLength: Double
 }
@@ -42,7 +43,10 @@ enum GPSSignal: Equatable {
 /// Shows the run on the lock screen.
 protocol RunLockScreen: AnyObject {
     func show(_ session: RunSession, metrics: RunMetrics, isPaused: Bool)
-    func update(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, reachedTarget: Bool)
+    func update(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, isOffRoute: Bool, reachedTarget: Bool)
+    /// Tells the athlete they are away from their route, while the app isn't open.
+    func warnOffRoute(_ session: RunSession, route: String, distance: Double)
+    func clearOffRoute()
     func end()
     /// Waits until every change so far has gone out.
     func settle() async
@@ -77,6 +81,19 @@ final class RunRecorder {
     private(set) var isAutoPaused = false
     /// How the pace compares with the plan; nil when there is nothing to say.
     private(set) var advice: PaceCoach.Advice?
+    /// Where the athlete is; the screens ask for it when they need it.
+    @ObservationIgnored private(set) var position: CLLocationCoordinate2D?
+
+    /// The route being followed.
+    private(set) var route: PlannedRoute?
+    /// Its line, which a loop run the other way round turns over.
+    private(set) var routeLine: RouteLine?
+    private(set) var routeProgress: RouteProgress?
+    /// The athlete knows they are off the route. Ends when they are back on it.
+    private(set) var isOffRouteMuted = false
+    /// True for a few seconds at the end of the route.
+    private(set) var showsRouteFinished = false
+
     /// False when the phone could not write the run down, for example when it is full.
     private(set) var isWritingToDisk = true
 
@@ -102,6 +119,8 @@ final class RunRecorder {
     @ObservationIgnored private var writer: RunFileWriter?
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var targetMessage: Task<Void, Never>?
+    @ObservationIgnored private var routeMessage: Task<Void, Never>?
+    @ObservationIgnored private var follower: RouteFollower?
     @ObservationIgnored private var hasReachedTarget = false
     @ObservationIgnored private var lastFixAt: Date?
     @ObservationIgnored private var lastTickAt = 0.0
@@ -182,6 +201,7 @@ final class RunRecorder {
     private func forgetPosition() {
         signal = .searching
         lastFixAt = nil
+        position = nil
     }
 
     func start(_ setup: RunSetup) {
@@ -208,6 +228,7 @@ final class RunRecorder {
         cues = RunCues()
         openFile { try files.startRun(session) }
         phase = .running
+        if let route = setup.route { follow(route) }
         record()
         lockScreen?.show(session, metrics: metrics, isPaused: false)
     }
@@ -301,6 +322,7 @@ final class RunRecorder {
         path = []
         pathCount = 0
         showsTargetReached = false
+        dropRoute()
         forgetPosition()
         phase = .ready
     }
@@ -308,6 +330,9 @@ final class RunRecorder {
     private func stopRecording() {
         targetMessage?.cancel()
         showsTargetReached = false
+        routeMessage?.cancel()
+        showsRouteFinished = false
+        if route != nil { lockScreen?.clearOffRoute() }
         isAutoPaused = false
         advice = nil
         voice?.stop()
@@ -338,6 +363,7 @@ final class RunRecorder {
         coach = found.session.paceTarget.map { PaceCoach(target: $0) }
         cues = RunCues(laps: tracker.laps.count, progress: progress)
         rebuildPath()
+        recoverRoute(found.session)
         phase = tracker.finishedAt == nil
             ? .recovered(closedAt: found.session.startedAt.addingTimeInterval(tracker.latest))
             : .finished
@@ -362,6 +388,7 @@ final class RunRecorder {
     private func receive(_ reading: SensorReading) {
         if case .fix(let fix) = reading.value, now().timeIntervalSince(reading.date) < Self.signalAge {
             lastFixAt = reading.date
+            if fix.accuracy >= 0 { position = CLLocationCoordinate2D(latitude: fix.latitude, longitude: fix.longitude) }
             let next = GPSSignal(accuracy: fix.accuracy)
             if signal != next { signal = next }
         }
@@ -373,6 +400,7 @@ final class RunRecorder {
         case .fix(var fix):
             fix.t = t
             if !isAutoPaused { add(.fix(fix)) }
+            followRoute(fix)
             refresh()
             watchForStops(fix)
         case .altitude(let metres):
@@ -496,7 +524,7 @@ final class RunRecorder {
         showsTargetReached = true
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         if let session {
-            lockScreen?.update(session, metrics: metrics, isPaused: false, reachedTarget: true)
+            lockScreen?.update(session, metrics: metrics, isPaused: false, isOffRoute: warnsOffRoute, reachedTarget: true)
         }
         targetMessage = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
@@ -507,7 +535,103 @@ final class RunRecorder {
 
     private func updateLockScreen() {
         guard let session else { return }
-        lockScreen?.update(session, metrics: metrics, isPaused: phase == .paused || isAutoPaused, reachedTarget: false)
+        lockScreen?.update(session, metrics: metrics, isPaused: phase == .paused || isAutoPaused,
+                           isOffRoute: warnsOffRoute, reachedTarget: false)
+    }
+
+    // MARK: - Route
+
+    private var warnsOffRoute: Bool { routeProgress?.isOffRoute == true && !isOffRouteMuted }
+
+    /// Follows this route from here on, or none. Recording carries on.
+    func follow(_ route: PlannedRoute?) {
+        guard let session else { return }
+        if self.route != nil { lockScreen?.clearOffRoute() }
+        dropRoute()
+        files.removeRoute()
+        guard let route, let line = route.line else { return updateLockScreen() }
+        files.saveRoute(FollowedRoute(runId: session.id, route: route, since: elapsed))
+        begin(route, RouteFollower(line: line))
+        if let position {
+            // The follower wants two positions in a row before it says it is on the route.
+            for _ in 0..<2 { _ = follower?.add(position, accuracy: 0, t: elapsed) }
+        }
+        showRoute()
+        updateLockScreen()
+    }
+
+    func muteOffRoute() {
+        guard routeProgress?.isOffRoute == true else { return }
+        isOffRouteMuted = true
+        lockScreen?.clearOffRoute()
+        updateLockScreen()
+    }
+
+    private func followRoute(_ fix: LocationFix) {
+        let coordinate = CLLocationCoordinate2D(latitude: fix.latitude, longitude: fix.longitude)
+        guard follower != nil else { return }
+        let event = follower?.add(coordinate, accuracy: fix.accuracy, t: fix.t)
+        showRoute()
+        switch event {
+        case .leftRoute:
+            UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            if let session, let route, case .offRoute(let distance) = routeProgress?.phase {
+                lockScreen?.warnOffRoute(session, route: route.name, distance: distance)
+            }
+            updateLockScreen()
+        case .returned:
+            isOffRouteMuted = false
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            lockScreen?.clearOffRoute()
+            updateLockScreen()
+        case .finished:
+            finishRoute()
+        case .joined, nil:
+            break
+        }
+    }
+
+    private func finishRoute() {
+        showsRouteFinished = true
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        routeMessage = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            self?.showsRouteFinished = false
+        }
+    }
+
+    private func begin(_ route: PlannedRoute, _ follower: RouteFollower) {
+        self.route = route
+        self.follower = follower
+        showRoute()
+    }
+
+    private func showRoute() {
+        guard let follower else { return }
+        if routeLine != follower.line { routeLine = follower.line }
+        if routeProgress != follower.progress { routeProgress = follower.progress }
+    }
+
+    private func dropRoute() {
+        routeMessage?.cancel()
+        showsRouteFinished = false
+        isOffRouteMuted = false
+        route = nil
+        routeLine = nil
+        routeProgress = nil
+        follower = nil
+    }
+
+    /// Goes over the recorded points again to find the place on the route.
+    private func recoverRoute(_ session: RunSession) {
+        guard let kept = files.route(for: session), let line = kept.route.line else { return }
+        var follower = RouteFollower(line: line)
+        for point in tracker?.points ?? [] where point.t >= kept.since {
+            _ = follower.add(CLLocationCoordinate2D(latitude: point.latitude, longitude: point.longitude),
+                             accuracy: 0, t: point.t)
+        }
+        begin(kept.route, follower)
     }
 
     // MARK: - Path

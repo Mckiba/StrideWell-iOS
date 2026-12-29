@@ -34,6 +34,8 @@ final class RecordRunStore {
     var goal: RunGoal?
     /// True once today's suggested workout was tapped on the Record page.
     var isSuggestionPicked = false
+    /// The route to follow from the start.
+    var route: PlannedRoute?
 
     /// The workout whose Start button opened the recorder.
     private(set) var workout: RunWorkout?
@@ -86,6 +88,7 @@ final class RecordRunStore {
         workout = nil
         goal = nil
         isSuggestionPicked = false
+        route = nil
         saved = nil
         saveFailed = false
     }
@@ -98,6 +101,7 @@ final class RecordRunStore {
             sport: sport,
             workout: workout,
             goal: workout == nil ? goal : nil,
+            route: route,
             lapLength: unit == .metric ? 1000 : 1609.344
         ))
         isPresented = true

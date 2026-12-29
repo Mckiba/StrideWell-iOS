@@ -20,6 +20,14 @@ nonisolated struct PendingRun: Codable, Equatable, Identifiable, Sendable {
     var id: String { request.id }
 }
 
+/// The route being followed, kept beside the run it belongs to.
+nonisolated struct FollowedRoute: Codable, Equatable, Sendable {
+    let runId: UUID
+    let route: PlannedRoute
+    /// Seconds since the start of the run.
+    let since: Double
+}
+
 nonisolated struct RunFiles: Sendable {
 
     let directory: URL
@@ -29,6 +37,7 @@ nonisolated struct RunFiles: Sendable {
     }
 
     private var activeFile: URL { directory.appending(path: "active.run") }
+    private var routeFile: URL { directory.appending(path: "active-route.json") }
     private var pendingDirectory: URL { directory.appending(path: "Pending") }
 
     /// Readable and writable while the phone is locked, once it has been
@@ -48,6 +57,7 @@ nonisolated struct RunFiles: Sendable {
                                              attributes: Self.protection) else {
             throw CocoaError(.fileWriteUnknown)
         }
+        removeRoute()
         return try RunFileWriter(url: activeFile)
     }
 
@@ -70,6 +80,25 @@ nonisolated struct RunFiles: Sendable {
 
     func removeActiveRun() {
         try? FileManager.default.removeItem(at: activeFile)
+        removeRoute()
+    }
+
+    // MARK: - The route being followed
+
+    func saveRoute(_ route: FollowedRoute) {
+        try? JSONEncoder().encode(route).write(
+            to: routeFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        )
+    }
+
+    func route(for session: RunSession) -> FollowedRoute? {
+        guard let data = try? Data(contentsOf: routeFile),
+              let route = try? JSONDecoder().decode(FollowedRoute.self, from: data) else { return nil }
+        return route.runId == session.id ? route : nil
+    }
+
+    func removeRoute() {
+        try? FileManager.default.removeItem(at: routeFile)
     }
 
     // MARK: - Runs waiting to upload

@@ -59,10 +59,14 @@ final class RecordRunTests: XCTestCase {
         var log: [String] = []
         var updates: [Bool] = []
         func show(_ session: RunSession, metrics: RunMetrics, isPaused: Bool) { log.append("show") }
-        func update(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, reachedTarget: Bool) {
+        var offRoute: [Bool] = []
+        func update(_ session: RunSession, metrics: RunMetrics, isPaused: Bool, isOffRoute: Bool, reachedTarget: Bool) {
             updates.append(isPaused)
+            offRoute.append(isOffRoute)
             if reachedTarget { log.append("reached") }
         }
+        func warnOffRoute(_ session: RunSession, route: String, distance: Double) { log.append("off \(route)") }
+        func clearOffRoute() { log.append("clear") }
         func end() { log.append("end") }
         func settle() async { log.append("settle") }
     }
@@ -87,8 +91,9 @@ final class RecordRunTests: XCTestCase {
                   session: StubURLProtocol.makeSession())
     }
 
-    private func setup(goal: RunGoal? = nil, workout: RunWorkout? = nil, userId: String = "user_1") -> RunSetup {
-        RunSetup(userId: userId, sport: .run, workout: workout, goal: goal, lapLength: 1000)
+    private func setup(goal: RunGoal? = nil, workout: RunWorkout? = nil, route: PlannedRoute? = nil,
+                       userId: String = "user_1") -> RunSetup {
+        RunSetup(userId: userId, sport: .run, workout: workout, goal: goal, route: route, lapLength: 1000)
     }
 
     private func begin(_ recorder: RunRecorder, _ setup: RunSetup) {
@@ -105,6 +110,98 @@ final class RecordRunTests: XCTestCase {
                 accuracy: 5, altitude: 10, altitudeAccuracy: 3, speed: 3
             ))))
         }
+    }
+
+    /// Runs east instead, away from a route that goes north.
+    private func runEast(_ sensors: FakeSensors, seconds: Int, north: Double, from east: Double = 0) {
+        for second in 1...seconds {
+            clock.addTimeInterval(1)
+            sensors.onReading?(SensorReading(date: clock, value: .fix(LocationFix(
+                t: 0, latitude: north / 111_195.08, longitude: (east + Double(second) * 3) / 111_195.08,
+                accuracy: 5, altitude: 10, altitudeAccuracy: 3, speed: 3
+            ))))
+        }
+    }
+
+    private func north(_ name: String, metres: Double) -> PlannedRoute {
+        PlannedRoute(id: name, name: name, description: "", distance_m: metres, climb_m: 0, duration_s: metres / 3,
+                     polyline: PolylineEncoder.encode([
+                        CLLocationCoordinate2D(latitude: 0, longitude: 0),
+                        CLLocationCoordinate2D(latitude: metres / 111_195.08, longitude: 0)
+                     ]), elevation_m: [10, 10])
+    }
+
+    // MARK: - Following a route
+
+    func testARouteIsFollowedFromTheStartAndCanBeSwitched() {
+        let sensors = FakeSensors(), recorder = makeRecorder(sensors)
+        begin(recorder, setup(route: north("Long", metres: 2000)))
+        run(sensors, seconds: 100)
+        XCTAssertEqual(recorder.routeProgress?.left ?? 0, 1700, accuracy: 5)
+
+        recorder.follow(north("Short", metres: 900))
+        XCTAssertEqual(recorder.route?.name, "Short")
+        XCTAssertEqual(recorder.phase, .running)
+        XCTAssertEqual(recorder.routeProgress?.left ?? 0, 600, accuracy: 5)
+        XCTAssertEqual(recorder.metrics.distance, 300, accuracy: 10)
+
+        recorder.follow(nil)
+        XCTAssertNil(recorder.route)
+        XCTAssertNil(recorder.routeLine)
+        XCTAssertNil(recorder.routeProgress)
+        run(sensors, seconds: 10, from: 300)
+        XCTAssertEqual(recorder.metrics.distance, 330, accuracy: 10)
+    }
+
+    func testLeavingTheRouteWarnsOnceAndCanBeMuted() {
+        let lock = FakeLockScreen(), sensors = FakeSensors(), recorder = makeRecorder(sensors, lockScreen: lock)
+        begin(recorder, setup(route: north("Lake", metres: 3000)))
+        run(sensors, seconds: 100)
+        runEast(sensors, seconds: 60, north: 300)
+        XCTAssertTrue(recorder.routeProgress?.isOffRoute == true)
+        XCTAssertEqual(lock.log.filter { $0 == "off Lake" }.count, 1)
+        XCTAssertEqual(lock.offRoute.last, true)
+
+        recorder.muteOffRoute()
+        XCTAssertTrue(recorder.isOffRouteMuted)
+        XCTAssertEqual(lock.offRoute.last, false)
+        XCTAssertEqual(lock.log.last, "clear")
+        runEast(sensors, seconds: 90, north: 300, from: 180)
+        XCTAssertEqual(lock.log.filter { $0 == "off Lake" }.count, 1)
+
+        run(sensors, seconds: 5, from: 330)
+        XCTAssertFalse(recorder.isOffRouteMuted, "Muted until back on the route")
+        XCTAssertFalse(recorder.routeProgress?.isOffRoute == true)
+    }
+
+    func testTheEndOfTheRouteDoesNotEndTheRun() {
+        let sensors = FakeSensors(), recorder = makeRecorder(sensors)
+        begin(recorder, setup(route: north("Short", metres: 600)))
+        run(sensors, seconds: 205)
+        XCTAssertTrue(recorder.showsRouteFinished)
+        XCTAssertEqual(recorder.phase, .running)
+        recorder.pause()
+        recorder.finish()
+        XCTAssertFalse(recorder.showsRouteFinished)
+    }
+
+    func testARecoveredRunIsStillOnItsRoute() {
+        let sensors = FakeSensors(), recorder = makeRecorder(sensors)
+        begin(recorder, setup())
+        run(sensors, seconds: 50)
+        recorder.follow(north("Lake", metres: 3000))
+        run(sensors, seconds: 100, from: 150)
+
+        let next = makeRecorder()
+        next.recover(userId: "user_1")
+        XCTAssertEqual(next.route?.name, "Lake")
+        XCTAssertEqual(next.routeProgress?.left ?? 0, 2550, accuracy: 12)
+
+        next.clear()
+        let last = makeRecorder()
+        last.recover(userId: "user_1")
+        XCTAssertNil(last.route)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: files.directory.appending(path: "active-route.json").path))
     }
 
     // MARK: - Recorder
@@ -187,15 +284,18 @@ final class RecordRunTests: XCTestCase {
         let recorder = makeRecorder(sensors)
         begin(recorder, setup())
         run(sensors, seconds: 3)
+        XCTAssertNotNil(recorder.position)
 
         recorder.pause()
         recorder.clear()
+        XCTAssertNil(recorder.position)
         XCTAssertEqual(recorder.signal, .searching)
         XCTAssertFalse(sensors.isLocating)
 
         recorder.startLocating()
         XCTAssertTrue(sensors.isLocating)
         run(sensors, seconds: 1)
+        XCTAssertNotNil(recorder.position)
         XCTAssertEqual(recorder.signal, .strong)
     }
 
