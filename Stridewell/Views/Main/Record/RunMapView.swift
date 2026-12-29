@@ -31,6 +31,15 @@ enum RunMapLook: String, CaseIterable, Identifiable {
         case .satellite: return .standardSatellite(lightPreset: .day)
         }
     }
+
+    /// Whether lines on it need a dark edge to stand out.
+    func isDark(_ appearance: ColorScheme) -> Bool {
+        switch self {
+        case .standard:  return appearance == .dark
+        case .outdoors:  return false
+        case .satellite: return true
+        }
+    }
 }
 
 /// Where the map looks. Shared by the map and the buttons around it.
@@ -44,21 +53,33 @@ final class RunMapCamera {
 
     /// Points hidden by the panel at the bottom.
     @ObservationIgnored private var covered: CGFloat
+    /// The way the athlete runs is up, instead of north.
+    @ObservationIgnored private var isCourseUp = false
 
     init(covered: CGFloat = 0, logo: CGPoint = CGPoint(x: 14, y: 2)) {
         self.covered = covered
         self.logo = logo
-        viewport = Self.following(covered: covered)
+        viewport = Self.following(covered: covered, isCourseUp: false)
     }
 
-    private static func following(covered: CGFloat) -> Viewport {
-        .followPuck(zoom: 16.5, bearing: .constant(0), pitch: 45).padding(.bottom, covered)
+    private static func following(covered: CGFloat, isCourseUp: Bool) -> Viewport {
+        .followPuck(zoom: 16.5, bearing: isCourseUp ? .course : .constant(0), pitch: 45).padding(.bottom, covered)
     }
 
     func recenter() {
         withViewportAnimation(.default(maxDuration: 0.6)) {
-            viewport = Self.following(covered: covered)
+            viewport = Self.following(covered: covered, isCourseUp: isCourseUp)
         }
+    }
+
+    func turn(courseUp: Bool) {
+        isCourseUp = courseUp
+        recenter()
+    }
+
+    /// Back to the athlete first, then between the two ways of facing.
+    func switchFacing() {
+        turn(courseUp: viewport.followPuck == nil ? isCourseUp : !isCourseUp)
     }
 
     func cover(_ height: CGFloat) {
@@ -78,6 +99,9 @@ final class RunMapCamera {
 
 struct RunMapView: View {
     let path: [[CLLocationCoordinate2D]]
+    var route: RouteLine?
+    /// Shows the way from the athlete to the start of the route.
+    var leadsToStart = false
     var showsPosition = true
     /// Points the marker the way the athlete runs instead of the way the phone faces.
     var isMoving = false
@@ -88,38 +112,15 @@ struct RunMapView: View {
 
     var body: some View {
         Map(viewport: $camera.viewport) {
-            if path.contains(where: { $0.count > 1 }) {
-                GeoJSONSource(id: "run-path")
-                    .data(.geometry(.multiLineString(MultiLineString(path.filter { $0.count > 1 }))))
-                LineLayer(id: "run-path-edge", source: "run-path")
-                    .lineColor(.white)
-                    .lineWidth(8)
-                    .lineCap(.round)
-                    .lineJoin(.round)
-                    .lineEmissiveStrength(1)
-                LineLayer(id: "run-path-line", source: "run-path")
-                    .lineColor(StyleColor(UIColor(hex: "#3684FC")))
-                    .lineWidth(5)
-                    .lineCap(.round)
-                    .lineJoin(.round)
-                    .lineEmissiveStrength(1)
+            if let route { RouteMapLine(line: route, isDark: look.isDark(colorScheme)) }
+            if leadsToStart, let start = route?.coordinates.first {
+                WayToStart(from: path.last?.last, start: start, isDark: look.isDark(colorScheme))
             }
-            if showsPosition {
-                Puck2D(bearing: isMoving ? .course : .heading)
-                    .topImage(PositionMarker.nothing)
-                    .bearingImage(PositionMarker.arrow)
-                    .shadowImage(PositionMarker.halo)
-            }
+            RunPathLine(path: path)
+            if showsPosition { PositionMarker.puck(bearing: isMoving ? .course : .heading) }
         }
         .mapStyle(look.style(colorScheme))
-        .ornamentOptions(OrnamentOptions(
-            scaleBar: ScaleBarViewOptions(visibility: .hidden),
-            compass: CompassViewOptions(visibility: .hidden),
-            logo: LogoViewOptions(position: .topLeading, margins: camera.logo),
-            attributionButton: AttributionButtonOptions(
-                position: .topLeading, margins: CGPoint(x: camera.logo.x + 80, y: camera.logo.y - 20)
-            )
-        ))
+        .ornamentOptions(.recording(logo: camera.logo))
         .onCameraChanged { change in
             if abs(change.cameraState.bearing - camera.bearing) > 1 { camera.bearing = change.cameraState.bearing }
         }
@@ -128,7 +129,52 @@ struct RunMapView: View {
     }
 }
 
-private enum PositionMarker {
+/// The ground covered so far.
+struct RunPathLine: MapContent {
+    let path: [[CLLocationCoordinate2D]]
+
+    var body: some MapContent {
+        if path.contains(where: { $0.count > 1 }) {
+            GeoJSONSource(id: "run-path")
+                .data(.geometry(.multiLineString(MultiLineString(path.filter { $0.count > 1 }))))
+            LineLayer(id: "run-path-edge", source: "run-path")
+                .lineColor(.white)
+                .lineWidth(8)
+                .lineCap(.round)
+                .lineJoin(.round)
+                .lineEmissiveStrength(1)
+            LineLayer(id: "run-path-line", source: "run-path")
+                .lineColor(StyleColor(UIColor(hex: "#3684FC")))
+                .lineWidth(5)
+                .lineCap(.round)
+                .lineJoin(.round)
+                .lineEmissiveStrength(1)
+        }
+    }
+}
+
+extension OrnamentOptions {
+    /// Only what Mapbox asks for: its logo and the credits beside it.
+    static func recording(logo: CGPoint) -> OrnamentOptions {
+        OrnamentOptions(
+            scaleBar: ScaleBarViewOptions(visibility: .hidden),
+            compass: CompassViewOptions(visibility: .hidden),
+            logo: LogoViewOptions(position: .topLeading, margins: logo),
+            attributionButton: AttributionButtonOptions(
+                position: .topLeading, margins: CGPoint(x: logo.x + 80, y: logo.y - 20)
+            )
+        )
+    }
+}
+
+enum PositionMarker {
+    static func puck(bearing: PuckBearing) -> Puck2D {
+        Puck2D(bearing: bearing)
+            .topImage(nothing)
+            .bearingImage(arrow)
+            .shadowImage(halo)
+    }
+
     /// Without this the standard dot covers the arrow.
     static let nothing = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
 
@@ -195,12 +241,14 @@ struct RunRecenterButton: View {
     }
 }
 
-/// Points north; tapping it turns the map back that way.
+/// Points north. Tapping it turns the map that way, or on a route between that
+/// and the way the athlete runs.
 struct RunCompass: View {
     let camera: RunMapCamera
+    var canTurn = false
 
     var body: some View {
-        Button { camera.recenter() } label: {
+        Button { canTurn ? camera.switchFacing() : camera.recenter() } label: {
             VStack(spacing: 0) {
                 Image(systemName: "triangle.fill")
                     .font(.system(size: 7))
@@ -218,7 +266,7 @@ struct RunCompass: View {
             .background(RecordColor.mapButton.opacity(0.94), in: Circle())
             .overlay(Circle().strokeBorder(RecordColor.mapSymbol.opacity(0.14)))
         }
-        .accessibilityLabel("Compass, turn the map north")
+        .accessibilityLabel(canTurn ? "Compass, turn the map" : "Compass, turn the map north")
     }
 }
 

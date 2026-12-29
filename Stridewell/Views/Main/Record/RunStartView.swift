@@ -29,6 +29,7 @@ struct RunStartView: View {
     @State private var asksForMotion = false
     @State private var isVisible = false
     @State private var showsSettings = false
+    @State private var picksRoute = false
 
     private var recorder: RunRecorder { store.recorder }
 
@@ -76,6 +77,8 @@ struct RunStartView: View {
             recorder.startLocating()
         }
         .onDisappear {
+            // The Routes page over this one needs the position too.
+            guard !picksRoute else { return }
             isVisible = false
             recorder.stopLocating()
         }
@@ -96,6 +99,7 @@ struct RunStartView: View {
             suggestion: suggestion,
             isSuggestionPicked: store.isSuggestionPicked,
             goal: store.goal,
+            route: store.route,
             sport: Binding(get: { store.sport }, set: { store.sport = $0 }),
             signal: recorder.signal,
             sensor: recorder.heartRate,
@@ -107,9 +111,16 @@ struct RunStartView: View {
             onEditGoal: { goalKind = $0 },
             onClearGoal: { withAnimation(.snappy) { store.goal = nil } },
             onSettings: { showsSettings = true },
+            onPickRoute: { picksRoute = true },
+            onClearRoute: { withAnimation(.snappy) { store.route = nil } },
             onStart: { recorder.signal.isGoodEnough ? begin() : showSignalWarning(true) }
         ) {
-            RunMapView(path: [], look: look, camera: camera)
+            RunMapView(path: [], route: store.route?.line, look: look, camera: camera)
+        }
+        .fullScreenCover(isPresented: $picksRoute) {
+            RoutesView(workout: chosen, goal: chosen == nil ? store.goal : nil, position: recorder.position) { route in
+                withAnimation(.snappy) { store.route = route }
+            }
         }
         .overlay {
             if warnsAboutSignal {
@@ -171,6 +182,7 @@ struct RunStartContent<MapContent: View>: View {
     let suggestion: RunWorkout?
     let isSuggestionPicked: Bool
     let goal: RunGoal?
+    var route: PlannedRoute?
     @Binding var sport: RecordedSport
     let signal: GPSSignal
     var sensor: HeartRateSensor?
@@ -182,10 +194,20 @@ struct RunStartContent<MapContent: View>: View {
     var onEditGoal: (RunGoal.Kind) -> Void = { _ in }
     var onClearGoal: () -> Void = {}
     var onSettings: () -> Void = {}
+    var onPickRoute: () -> Void = {}
+    var onClearRoute: () -> Void = {}
     var onStart: () -> Void = {}
     @ViewBuilder var map: MapContent
 
+    @State private var room: CGFloat = 800
+
     private var showsGoalCard: Bool { workout == nil && !(isSuggestionPicked && suggestion != nil) }
+
+    /// A column of map buttons doesn't fit between the cards on the smallest phones.
+    private var mapButtons: AnyLayout {
+        room < 640 && route != nil && showsGoalCard
+            ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 10))
+    }
 
     var body: some View {
         ZStack {
@@ -208,8 +230,11 @@ struct RunStartContent<MapContent: View>: View {
                 Spacer()
                 HStack(alignment: .bottom) {
                     RunCompass(camera: camera)
-                    Spacer()
-                    VStack(spacing: 10) {
+                    if route != nil { RouteCredit(look: .onMap) }
+                    Spacer(minLength: 0)
+                    mapButtons {
+                        Button(action: onSettings) { MapCircleLabel(systemImage: "slider.horizontal.3") }
+                            .accessibilityLabel("Settings")
                         RunMapLookMenu(look: $look)
                         RunRecenterButton(camera: camera)
                     }
@@ -217,12 +242,17 @@ struct RunStartContent<MapContent: View>: View {
                 if showsGoalCard {
                     goalCard.transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                if let route {
+                    routeCard(route).transition(.move(edge: .bottom).combined(with: .opacity))
+                }
                 startBar
             }
             .padding(.horizontal, 14)
             .padding(.top, 8)
         }
+        .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 } }
         .coordinateSpace(.recordMap)
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
     // MARK: - Workout
@@ -303,6 +333,36 @@ struct RunStartContent<MapContent: View>: View {
         }
     }
 
+    // MARK: - Route
+
+    private func routeCard(_ route: PlannedRoute) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: RouteSymbol.route)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(RecordColor.route)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(route.name).font(.sofiaSans(size: 18, weight: .bold)).foregroundStyle(RecordColor.text)
+                Text(format.routeSummary(route)).font(.sofiaSans(size: 15)).foregroundStyle(RecordColor.label)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Button(action: onClearRoute) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(RecordColor.label)
+                    .frame(width: 48, height: 48)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Run without this route")
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 8)
+        .frame(minHeight: 68)
+        .background(RecordColor.background, in: RoundedRectangle(cornerRadius: 22))
+    }
+
     // MARK: - Start
 
     private var startBar: some View {
@@ -320,8 +380,8 @@ struct RunStartContent<MapContent: View>: View {
                 RecordCircleLabel(title: "Start", systemImage: "play.fill")
                     .frame(maxWidth: .infinity)
             }
-            Button(action: onSettings) {
-                RecordCircleLabel(title: "Settings", systemImage: "slider.horizontal.3")
+            Button(action: onPickRoute) {
+                RecordCircleLabel(title: route == nil ? "Add Route" : "Change Route", systemImage: RouteSymbol.route)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -421,11 +481,12 @@ private struct StartPreview: View {
     var workout: RunWorkout?
     var picked = false
     var goal: RunGoal?
+    var route: PlannedRoute?
     @State private var sport = RecordedSport.run
 
     var body: some View {
         RunStartContent(
-            workout: workout, suggestion: workout == nil ? .sample : nil, isSuggestionPicked: picked, goal: goal,
+            workout: workout, suggestion: workout == nil ? .sample : nil, isSuggestionPicked: picked, goal: goal, route: route,
             sport: $sport, signal: .strong, format: RunFormat(unit: .imperial), camera: RunMapCamera(),
             look: .constant(.standard)
         ) {
@@ -437,6 +498,7 @@ private struct StartPreview: View {
 #Preview("From Record") { StartPreview() }
 #Preview("Suggestion picked") { StartPreview(picked: true) }
 #Preview("Goal set") { StartPreview(goal: RunGoal(kind: .distance, value: 8046.72)) }
+#Preview("Route picked") { StartPreview(picked: true, route: .sample) }
 #Preview("From a workout") { StartPreview(workout: .sample) }
 #Preview("Weak signal") {
     StartPreview().overlay { RunWeakSignalView(onWait: {}, onStart: {}) }

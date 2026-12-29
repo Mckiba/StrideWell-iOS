@@ -34,6 +34,8 @@ enum RecordColor {
 
     // The same in both appearances.
     static let blue       = Color(hex: "#3684FC")
+    static let route      = Color(hex: "#FF7A2F")
+    static let routeStart = Color(hex: "#34C759")
     static let chip       = Color(hex: "#E4E7EE")
     /// Text on the chip and the workout card, which are always light.
     static let ink        = Color(hex: "#161815")
@@ -319,7 +321,7 @@ struct HeartRateChip: View {
     }
 }
 
-private extension View {
+extension View {
     func mapChip(_ label: String) -> some View {
         foregroundStyle(RecordColor.ink)
             .padding(.horizontal, 10)

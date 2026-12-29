@@ -19,9 +19,12 @@ struct RunLiveView: View {
 
     @Environment(\.recordRunStore) private var store
     @Environment(\.settingsStore) private var settingsStore
+    @Environment(\.connectivityStore) private var connectivityStore
 
     @AppStorage("Record.mapLook") private var look = RunMapLook.standard
     @State private var camera = RunMapCamera(covered: 270)
+    @State private var switchesRoute = false
+    @State private var removesRoute = false
 
     private var recorder: RunRecorder { store.recorder }
 
@@ -40,14 +43,36 @@ struct RunLiveView: View {
             hasHeartRateSensor: recorder.heartRate.device != nil,
             weightKg: settingsStore.calorieWeightKg,
             format: RunFormat(unit: settingsStore.unitSystem),
+            route: LiveRoute(recorder),
+            isOffline: connectivityStore.isOffline,
             camera: camera,
             look: $look,
             onPause: { recorder.pause() },
             onSetCues: { recorder.setSpeaksCues($0) },
+            onMuteOffRoute: { recorder.muteOffRoute() },
+            onSwitchRoute: { switchesRoute = true },
+            onRemoveRoute: { removesRoute = true },
             page: $page
         ) {
             RunPathMap(recorder: recorder, look: look, camera: camera)
         }
+        .overlay {
+            if removesRoute {
+                RecordDialog(title: "Remove this route?",
+                             message: "The line and the off-route alerts go away. Your run keeps recording.") {
+                    Button("Keep Route") { removesRoute = false }.buttonStyle(RecordPillStyle())
+                    Button("Remove Route") {
+                        removesRoute = false
+                        recorder.follow(nil)
+                    }
+                    .buttonStyle(RecordPillStyle(kind: .red))
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: removesRoute)
+        .fullScreenCover(isPresented: $switchesRoute) { SwitchRouteView() }
+        .onChange(of: recorder.route != nil, initial: true) { _, isOnRoute in camera.turn(courseUp: isOnRoute) }
     }
 }
 
@@ -58,7 +83,8 @@ struct RunPathMap: View {
     let camera: RunMapCamera
 
     var body: some View {
-        RunMapView(path: recorder.path, isMoving: recorder.phase == .running, look: look, camera: camera)
+        RunMapView(path: recorder.path, route: recorder.routeLine, leadsToStart: LiveRoute(recorder)?.isBeforeStart == true,
+                   isMoving: recorder.phase == .running, look: look, camera: camera)
     }
 }
 
@@ -79,15 +105,24 @@ struct RunLiveContent<MapContent: View>: View {
     var hasHeartRateSensor = false
     let weightKg: Double?
     let format: RunFormat
+    var route: LiveRoute?
+    var isOffline = false
     let camera: RunMapCamera
     @Binding var look: RunMapLook
     var onPause: () -> Void = {}
     var onSetCues: (Bool) -> Void = { _ in }
+    var onMuteOffRoute: () -> Void = {}
+    var onSwitchRoute: () -> Void = {}
+    var onRemoveRoute: () -> Void = {}
     @Binding var page: RunLivePage
     @State var isExpanded = false
     @ViewBuilder var map: MapContent
 
     @State private var forward = true
+    /// Heights that decide how far the panel can be pulled up.
+    @State private var room: CGFloat = 800
+    @State private var closedPanel: CGFloat = 300
+    @State private var detailsHeight: CGFloat = 0
 
     private var pages: [RunLivePage] {
         let hasCadence = metrics.cadence != nil || metrics.averageCadence != nil
@@ -106,16 +141,25 @@ struct RunLiveContent<MapContent: View>: View {
                     .transition(.move(edge: .trailing))
             }
             VStack(spacing: 0) {
+                if let route, RouteBanner.isShown(route, onMap: page == .map) {
+                    RouteBanner(live: route, format: format, onMute: onMuteOffRoute)
+                        .padding(.horizontal, 12)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 pageContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 panel
             }
         }
+        // Measured apart from the content, which may ask for more than there is.
+        .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 } }
         .coordinateSpace(.recordMap)
         .overlay(alignment: .top) { banner }
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .animation(.snappy, value: showsTargetReached)
         .animation(.snappy, value: isAutoPaused)
+        .animation(.snappy, value: route?.showsFinished)
+        .animation(.snappy, value: RouteBanner.isShown(route, onMap: page == .map))
     }
 
     // MARK: - Pages
@@ -124,7 +168,16 @@ struct RunLiveContent<MapContent: View>: View {
     private var pageContent: some View {
         switch page {
         case .map:
-            mapControls
+            if hidesMapControls {
+                VStack {
+                    Color.clear.frame(height: 24).linesUpMapLogo(camera)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+            } else {
+                mapControls.transition(.opacity)
+            }
         case .custom:
             custom
         case .pace:
@@ -142,17 +195,39 @@ struct RunLiveContent<MapContent: View>: View {
         }
     }
 
+    /// How much of the pulled-up panel's details show at once.
+    private var shownDetails: CGFloat { min(detailsHeight, max(room - closedPanel - 24, 120)) }
+
+    /// The map keeps its controls as long as the panel leaves room for them.
+    private var hidesMapControls: Bool { isExpanded && room - closedPanel - shownDetails < 240 }
+
     private var mapControls: some View {
         VStack {
-            HStack {
-                Spacer()
-                GPSChip(signal: signal)
+            if let route, RouteChip.isShown(route) || isOffline {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        RouteChip(live: route, format: format)
+                        Spacer()
+                        GPSChip(signal: signal)
+                    }
+                    if isOffline { MapOfflineChip() }
+                    Color.clear.frame(height: 24).linesUpMapLogo(camera)
+                }
+            } else {
+                HStack {
+                    Spacer()
+                    GPSChip(signal: signal)
+                }
+                .linesUpMapLogo(camera)
             }
-            .linesUpMapLogo(camera)
             Spacer()
             HStack(alignment: .bottom) {
-                RunCompass(camera: camera)
+                VStack(spacing: 10) {
+                    RunCompass(camera: camera, canTurn: route != nil)
+                    RouteMenuButton(hasRoute: route != nil, onSwitch: onSwitchRoute, onRemove: onRemoveRoute)
+                }
                 Spacer()
+                if route != nil { RouteCredit(look: .onMap) }
                 VStack(spacing: 10) {
                     RunMapLookMenu(look: $look)
                     RunRecenterButton(camera: camera)
@@ -238,8 +313,17 @@ struct RunLiveContent<MapContent: View>: View {
                     .fill(RecordColor.handle)
                     .frame(width: 40, height: 5)
                 if isExpanded {
-                    RunStatGrid(stats: details)
-                        .transition(.opacity)
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            if let route { LiveRouteDetails(live: route, format: format, onSwitch: onSwitchRoute) }
+                            RunStatGrid(stats: details)
+                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { detailsHeight = $0 }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
+                    .frame(height: shownDetails)
+                    .transition(.opacity)
                 }
                 if let paceTarget { RunPaceRow(target: paceTarget, advice: advice, format: format) }
                 totals
@@ -249,7 +333,11 @@ struct RunLiveContent<MapContent: View>: View {
             .padding(.top, 12)
             .padding(.horizontal, 18)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !isExpanded { camera.cover($0) } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            guard !isExpanded else { return }
+            closedPanel = height
+            camera.cover(height)
+        }
         .contentShape(Rectangle())
         .gesture(swipe)
         .accessibilityElement(children: .contain)
@@ -258,7 +346,15 @@ struct RunLiveContent<MapContent: View>: View {
 
     /// Everything that is known and not in the totals, for the pulled-up panel.
     private var details: [RunStat] {
-        [
+        if let route, !route.isFinished {
+            return [
+                format.leftOnRoute(route.progress), format.routeFinish(route.progress, metrics),
+                format.currentPace(metrics), format.climbed(metrics) == nil ? nil : format.averagePace(metrics),
+                format.climbLeft(route.progress), format.descended(metrics), format.leftToGoal(progress),
+                heartRate, format.cadence(metrics.cadence)
+            ].compactMap { $0 }
+        }
+        return [
             format.remaining(progress), format.estimatedFinish(progress),
             format.currentPace(metrics), format.climbed(metrics) == nil ? nil : format.averagePace(metrics),
             heartRate, format.cadence(metrics.cadence), format.descended(metrics),
@@ -378,6 +474,10 @@ struct RunLiveContent<MapContent: View>: View {
                        "Keep Stridewell open until you save this run.", tint: RecordColor.amber)
         } else if isAutoPaused {
             bannerCard("pause.circle.fill", "Auto-paused", "Starts again when you move.", tint: RecordColor.link)
+        } else if let route, route.showsFinished {
+            bannerCard("flag.circle.fill", "Route finished",
+                       "\(format.distanceWords(route.route.distance_m)). Pause when you are done.",
+                       tint: RecordColor.link)
         }
     }
 
@@ -442,13 +542,14 @@ struct RunPaceRow: View {
 
 #if DEBUG
 private func livePreview(_ page: RunLivePage, expanded: Bool = false, reached: Bool = false,
-                         advice: PaceCoach.Advice? = nil, autoPaused: Bool = false) -> some View {
+                         advice: PaceCoach.Advice? = nil, autoPaused: Bool = false,
+                         route: LiveRoute? = nil, offline: Bool = false) -> some View {
     RunLiveContent(
         metrics: .sample, progress: RunProgress(target: RunGoal(kind: .distance, value: 9656), metrics: .sample),
         signal: .strong, showsTargetReached: reached, isAutoPaused: autoPaused,
         paceTarget: RunWorkout.sample.paceTarget, advice: advice, fields: [.lapPace, .lastLapPace, .cadence, .timeOfDay],
         speaksCues: true, hasHeartRateSensor: true, weightKg: 70, format: RunFormat(unit: .imperial),
-        camera: RunMapCamera(), look: .constant(.standard), page: .constant(page), isExpanded: expanded
+        route: route, isOffline: offline, camera: RunMapCamera(), look: .constant(.standard), page: .constant(page), isExpanded: expanded
     ) {
         Color(hex: "#22304D")
     }
@@ -463,5 +564,9 @@ private func livePreview(_ page: RunLivePage, expanded: Bool = false, reached: B
 #Preview("Goal reached") { livePreview(.averagePace, reached: true) }
 #Preview("Your page") { livePreview(.custom, advice: .onPace) }
 #Preview("Too fast") { livePreview(.pace, advice: .easeOff) }
+#Preview("On a route") { livePreview(.map, advice: .onPace, route: .sample(), offline: true) }
+#Preview("On a route, pulled up") { livePreview(.map, expanded: true, advice: .onPace, route: .sample()) }
+#Preview("Before the route") { livePreview(.map, route: .sample(.toStart(distance: 161, direction: 10))) }
+#Preview("Off route") { livePreview(.pace, route: .sample(.offRoute(distance: 58))) }
 #Preview("Auto-paused") { livePreview(.map, advice: .pickItUp, autoPaused: true) }
 #endif
