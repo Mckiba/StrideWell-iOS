@@ -32,6 +32,10 @@
 	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Stridewell uses Bluetooth to show your heart rate from a chest strap or watch during a run.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Stridewell reads your weight from Apple Health to estimate the calories you burn. It stays on this phone.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Stridewell adds the runs you record to Apple Health as workouts, with their route, distance, heart rate and calories.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Stridewell uses motion data to measure your cadence and how much you climb during a run.</string>
 	<key>NSSupportsLiveActivities</key>

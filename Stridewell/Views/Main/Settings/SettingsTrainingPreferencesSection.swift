@@ -13,6 +13,8 @@ struct SettingsTrainingPreferencesSection: View {
     @Binding var appTheme: AppTheme
     @Binding var estimatesCalories: Bool
     @Binding var weightKg: Double?
+    /// Nil on a device without Apple Health.
+    var readHealthWeight: (() async -> Double?)?
     /// Nil hides the row: the athlete hasn't been asked yet.
     var coachReadsHeartRate: Bool?
     var coachHeartRateFailed = false
@@ -53,7 +55,7 @@ struct SettingsTrainingPreferencesSection: View {
             }
         }
         .sheet(isPresented: $asksForWeight) {
-            RunWeightSheet(weightKg: weightKg, unit: unitSystem) {
+            RunWeightSheet(weightKg: weightKg, unit: unitSystem, readHealth: readHealthWeight) {
                 weightKg = $0
                 estimatesCalories = true
             }

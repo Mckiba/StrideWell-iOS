@@ -49,6 +49,7 @@ struct SettingsScreen: View {
         .navigationBarTitleDisplayMode(.large)
         .task { await settingsStore.loadStravaStatus(apiClient: apiClient) }
         .task { await settingsStore.loadCoachHeartRate(apiClient: apiClient) }
+        .onAppear { health.checkPermission() }
         .alert("Disconnect Strava?", isPresented: $showDisconnectAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Disconnect", role: .destructive) {
@@ -77,6 +78,7 @@ struct SettingsScreen: View {
                     let success = await settingsStore.executeDeleteAccount(apiClient: apiClient)
                     if success {
                         recordRunStore.uploads.removeAll(for: userId)
+                        health.removeWaiting(for: userId)
                         settingsStore.signOut(authStore: authStore)
                     }
                 }
@@ -88,13 +90,17 @@ struct SettingsScreen: View {
 
     // MARK: - Sections
 
+    private var health: HealthExport { recordRunStore.health }
+
     private var connectedAccountsSection: some View {
         SettingsConnectedAccountsSection(
             stravaState: settingsStore.stravaState,
             onConnect: { Task { await connectStrava() } },
             onReconnect: { Task { await connectStrava() } },
             onDisconnect: { showDisconnectAlert = true },
-            onRetry: { Task { await settingsStore.loadStravaStatus(apiClient: apiClient) } }
+            onRetry: { Task { await settingsStore.loadStravaStatus(apiClient: apiClient) } },
+            health: health.shownChoice,
+            onChangeHealth: { isOn in Task { await health.setOn(isOn) } }
         )
     }
 
@@ -126,6 +132,7 @@ struct SettingsScreen: View {
                 get: { settingsStore.weightKg },
                 set: { settingsStore.weightKg = $0 }
             ),
+            readHealthWeight: health.readWeight,
             coachReadsHeartRate: coachReadsHeartRate,
             coachHeartRateFailed: settingsStore.coachHeartRateFailed,
             onSetCoachHeartRate: { allowed in
