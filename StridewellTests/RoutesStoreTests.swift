@@ -190,6 +190,53 @@ final class RoutesStoreTests: XCTestCase {
         XCTAssertEqual(files.routes(for: "ann")?.map(\.id), ["r1"])
     }
 
+    /// Answers the first request for the saved routes late, with what was there when it was sent.
+    private func answerLate(first: [String], then next: [String]) {
+        nonisolated(unsafe) var isFirst = true
+        StubURLProtocol.handler = { request in
+            switch request.httpMethod {
+            case "POST":   return .status(201, body: "{\"route\":\(Self.saved("r2"))}")
+            case "DELETE": return .status(204, body: "")
+            default:
+                defer { isFirst = false }
+                let routes = (isFirst ? first : next).map(Self.saved).joined(separator: ",")
+                let answer = StubURLProtocol.Response.status(200, body: "{\"routes\":[\(routes)]}")
+                return isFirst ? .delayed(0.4, answer) : answer
+            }
+        }
+    }
+
+    func testARouteSavedWhileTheListLoadsStays() async {
+        answerLate(first: ["r1"], then: ["r2", "r1"])
+        let store = makeStore(), client = makeClient()
+        let loading = Task { await store.loadSaved(userId: "ann", apiClient: client) }
+        try? await Task.sleep(for: .milliseconds(100))
+        let new = PlannedRoute(id: "r2", name: "Lake", description: "", distance_m: 4500, climb_m: 8, duration_s: 1500,
+                               polyline: "_ibE_seK_seK_seK", elevation_m: [10, 12])
+        _ = await store.save(new, apiClient: client)
+        XCTAssertEqual(store.saved.map(\.id), ["r2"], "Saved before the list arrived")
+        await loading.value
+        XCTAssertEqual(store.saved.map(\.id), ["r2", "r1"])
+        XCTAssertEqual(files.routes(for: "ann")?.map(\.id), ["r2", "r1"])
+    }
+
+    func testARouteRemovedWhileTheListLoadsStaysAway() async throws {
+        StubURLProtocol.handler = { _ in .status(200, body: "{\"routes\":[\(Self.saved("r2")),\(Self.saved("r1"))]}") }
+        let earlier = makeStore(), client = makeClient()
+        await earlier.loadSaved(userId: "ann", apiClient: client)
+
+        answerLate(first: ["r2", "r1"], then: ["r2"])
+        let store = makeStore()
+        let loading = Task { await store.loadSaved(userId: "ann", apiClient: client) }
+        try? await Task.sleep(for: .milliseconds(100))
+        let old = try XCTUnwrap(store.saved.last)
+        let removed = await store.remove(old, apiClient: client)
+        XCTAssertTrue(removed)
+        await loading.value
+        XCTAssertEqual(store.saved.map(\.id), ["r2"])
+        XCTAssertEqual(files.routes(for: "ann")?.map(\.id), ["r2"])
+    }
+
     func testProblemsWhenSaving() async {
         let store = makeStore(), client = makeClient()
         let route = PlannedRoute(id: "r", name: "Lake", description: "", distance_m: 1, climb_m: 0, duration_s: 1,

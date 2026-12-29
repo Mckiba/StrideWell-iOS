@@ -64,6 +64,8 @@ final class RoutesStore {
 
     @ObservationIgnored private let files: RouteFiles
     @ObservationIgnored private var userId: String?
+    /// Counts the routes saved and removed here.
+    @ObservationIgnored private var changes = 0
 
     /// The backend stops a search after 90 seconds.
     private static let patience = 120.0
@@ -155,8 +157,14 @@ final class RoutesStore {
             hasLoadedSaved = kept != nil
         }
         couldNotLoadSaved = false
-        let answer = await apiClient.savedRoutes()
-        guard self.userId == userId else { return }
+        var answer: ApiResult<SavedRoutesResponse>
+        var changesBefore: Int
+        repeat {
+            // A list from before a save or a removal would undo it, so ask again.
+            changesBefore = changes
+            answer = await apiClient.savedRoutes()
+            guard self.userId == userId else { return }
+        } while changes != changesBefore
         if case .success(let response) = answer { setSaved(response.routes) } else { couldNotLoadSaved = true }
     }
 
@@ -166,6 +174,7 @@ final class RoutesStore {
         switch await apiClient.saveRoute(route) {
         case .success(let response):
             guard self.userId == userId else { return nil }
+            changes += 1
             setSaved([response.route] + saved.filter { $0.id != response.route.id })
             return nil
         case .failure(let status, let message):
@@ -178,6 +187,7 @@ final class RoutesStore {
         switch await apiClient.deleteRoute(id: route.id) {
         case .success, .failure(404, _):
             guard self.userId == userId else { return true }
+            changes += 1
             setSaved(saved.filter { $0.id != route.id })
             return true
         case .failure:
