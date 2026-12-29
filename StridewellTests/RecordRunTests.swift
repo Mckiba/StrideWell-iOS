@@ -182,6 +182,23 @@ final class RecordRunTests: XCTestCase {
         XCTAssertFalse(sensors.isLocating)
     }
 
+    func testADiscardedRunLeavesNoPositionBehind() async {
+        let sensors = FakeSensors()
+        let recorder = makeRecorder(sensors)
+        begin(recorder, setup())
+        run(sensors, seconds: 3)
+
+        recorder.pause()
+        recorder.clear()
+        XCTAssertEqual(recorder.signal, .searching)
+        XCTAssertFalse(sensors.isLocating)
+
+        recorder.startLocating()
+        XCTAssertTrue(sensors.isLocating)
+        run(sensors, seconds: 1)
+        XCTAssertEqual(recorder.signal, .strong)
+    }
+
     func testSignalFadesWithoutFixes() async {
         let sensors = FakeSensors()
         let recorder = makeRecorder(sensors)

@@ -83,6 +83,11 @@ struct RunStartView: View {
             guard isVisible else { return }
             phase == .active ? recorder.startLocating() : recorder.stopLocating()
         }
+        .onChange(of: store.isPresented) { _, isPresented in
+            // The run's screens closing over this one don't make it appear again.
+            guard !isPresented, isVisible, workout == nil else { return }
+            recorder.startLocating()
+        }
     }
 
     private var start: some View {

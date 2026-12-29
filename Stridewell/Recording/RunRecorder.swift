@@ -176,6 +176,10 @@ final class RunRecorder {
         sensors.stop()
         heartRate.rest()
         stopTimer()
+        forgetPosition()
+    }
+
+    private func forgetPosition() {
         signal = .searching
         lastFixAt = nil
     }
@@ -297,6 +301,7 @@ final class RunRecorder {
         path = []
         pathCount = 0
         showsTargetReached = false
+        forgetPosition()
         phase = .ready
     }
 
