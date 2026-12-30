@@ -185,6 +185,7 @@ struct PlanRevealContent: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 8)
         }
         .font(.subheadline.weight(.medium))
