@@ -30,6 +30,8 @@
 		<key>RecordRun</key>
 		<string>Your exact location is needed to draw your route and measure distance and pace.</string>
 	</dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Stridewell uses Bluetooth to show your heart rate from a chest strap or watch during a run.</string>
 	<key>NSHealthShareUsageDescription</key>
