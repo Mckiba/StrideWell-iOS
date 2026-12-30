@@ -150,6 +150,7 @@ struct PlanChangeScreen: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Spacing.sm)
             }
             .font(.cardTitle)

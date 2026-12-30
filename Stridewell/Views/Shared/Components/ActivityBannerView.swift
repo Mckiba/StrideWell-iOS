@@ -138,7 +138,7 @@ struct ActivityBannerView: View {
 
             // title1 + detail (date) + subtitle — expands to full width
             ActivityBannerView(
-                title1:   "Time to check In!",
+                title1:   "Time to check in!",
                 subtitle: "Let's check in to see how you're doing.",
                 image:    Image("bg1")
             )

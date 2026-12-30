@@ -14,7 +14,9 @@ struct RouteMapView: UIViewRepresentable {
 
     let coordinates: [CLLocationCoordinate2D]
     let startLatLng: CLLocationCoordinate2D?
+    /// Height covered by the sheet, from the bottom of the screen.
     let bottomInset: CGFloat
+    let safeBottom: CGFloat
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -27,8 +29,7 @@ struct RouteMapView: UIViewRepresentable {
         let mapView = MapView(frame: .zero, mapInitOptions: options)
         mapView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         mapView.ornaments.options.scaleBar.visibility = .hidden
-        mapView.ornaments.options.logo.margins       = .init(x: 8, y: 8)
-        mapView.ornaments.options.attributionButton.margins = .init(x: 8, y: 8)
+        placeAttribution(on: mapView)
 
         let coordinator = context.coordinator
         coordinator.mapView      = mapView
@@ -47,10 +48,20 @@ struct RouteMapView: UIViewRepresentable {
 
     func updateUIView(_ uiView: MapView, context: Context) {
         context.coordinator.bottomInset = bottomInset
+        placeAttribution(on: uiView)
         // Re-fit camera whenever the sheet detent changes and style is already loaded.
         if uiView.mapboxMap.style.isLoaded {
             context.coordinator.fitCamera()
         }
+    }
+
+    /// Keeps the Mapbox logo and attribution button above the sheet, as Mapbox
+    /// requires. Their margins start at the safe area.
+    private func placeAttribution(on mapView: MapView) {
+        let margins = CGPoint(x: 8, y: max(bottomInset - safeBottom, 0) + 8)
+        guard mapView.ornaments.options.logo.margins != margins else { return }
+        mapView.ornaments.options.logo.margins = margins
+        mapView.ornaments.options.attributionButton.margins = margins
     }
 
     // MARK: - Coordinator

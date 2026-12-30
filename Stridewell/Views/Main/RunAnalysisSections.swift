@@ -68,10 +68,10 @@ struct RunAnalysisSections: View {
                         .clipShape(Capsule())
                 }
                 if let d = pva.distance_delta_m {
-                    keyValueRow("Distance", signed(d, suffix: "m"))
+                    keyValueRow("Distance", FormatUtils.distanceDelta(d, unit: unit))
                 }
                 if let p = pva.pace_delta_s_per_km {
-                    keyValueRow("Pace", signed(p, suffix: "s/km"))
+                    keyValueRow("Pace", FormatUtils.paceDelta(p, unit: unit))
                 }
                 Text(pva.notes)
                     .font(.cardBody)
@@ -247,13 +247,6 @@ struct RunAnalysisSections: View {
             Text(value)
                 .font(.cardBody.weight(.semibold))
         }
-    }
-
-    private func signed(_ value: Double, suffix: String) -> String {
-        let rounded = value.rounded()
-        if rounded == 0 { return "0 \(suffix)" }
-        let sign = rounded > 0 ? "+" : ""
-        return "\(sign)\(Int(rounded)) \(suffix)"
     }
 
     private func percent(_ fraction: Double) -> String {

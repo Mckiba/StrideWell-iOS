@@ -88,6 +88,25 @@ enum FormatUtils {
         }
     }
 
+    // MARK: - Elevation
+
+    /// Converts metres of height to the given unit system: `42 → 42` (metric),
+    /// `42 → 137.8` (imperial).
+    static func elevationValue(_ metres: Double, unit: UnitSystem = .metric) -> Double {
+        unit == .metric ? metres : metres * 3.28084
+    }
+
+    /// Height to the nearest whole unit: `42 → "42 m"`, `42 → "138 ft"`.
+    static func elevation(_ metres: Double, unit: UnitSystem = .metric) -> String {
+        "\(Int(elevationValue(metres, unit: unit).rounded())) \(elevationUnit(unit))"
+    }
+
+    static func elevationUnit(_ unit: UnitSystem) -> String {
+        unit == .metric ? "m" : "ft"
+    }
+
+    // MARK: - Weight
+
     /// Body weight to the nearest whole unit: `70 → "70 kg"`, `70 → "154 lb"`.
     static func weight(_ kg: Double, unit: UnitSystem = .metric) -> String {
         unit == .metric ? String(format: "%.0f kg", kg) : String(format: "%.0f lb", kg / kgPerPound)
@@ -136,6 +155,31 @@ enum FormatUtils {
         let minStr = String(format: "%d:%02d", minDisplay / 60, minDisplay % 60)
         let maxStr = String(format: "%d:%02d", maxDisplay / 60, maxDisplay % 60)
         return "\(minStr)–\(maxStr) \(suffix)"
+    }
+
+    /// How far a distance is from its plan: `152 → "+152 m"` (metric),
+    /// `152 → "+0.09 mi"` (imperial).
+    static func distanceDelta(_ metres: Double, unit: UnitSystem = .metric) -> String {
+        switch unit {
+        case .metric:   return signed(metres, decimals: 0, suffix: "m")
+        case .imperial: return signed(metres / 1609.344, decimals: 2, suffix: "mi")
+        }
+    }
+
+    /// How far a pace is from its plan: `-8 → "-8 s/km"` (metric),
+    /// `-8 → "-13 s/mi"` (imperial).
+    static func paceDelta(_ secondsPerKm: Double, unit: UnitSystem = .metric) -> String {
+        switch unit {
+        case .metric:   return signed(secondsPerKm, decimals: 0, suffix: "s/km")
+        case .imperial: return signed(secondsPerKm * 1.60934, decimals: 0, suffix: "s/mi")
+        }
+    }
+
+    private static func signed(_ value: Double, decimals: Int, suffix: String) -> String {
+        let scale = pow(10, Double(decimals))
+        let rounded = (value * scale).rounded() / scale
+        if rounded == 0 { return "0 \(suffix)" }
+        return String(format: "%+.\(decimals)f \(suffix)", rounded)
     }
 
     // MARK: - Duration

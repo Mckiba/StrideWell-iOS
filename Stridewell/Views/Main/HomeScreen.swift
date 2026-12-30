@@ -307,8 +307,8 @@ struct HomeScreen: View {
 
         items.append(BannerItem(
             id:       "reflection",
-            title1:   "Time to check In!",
-            subtitle: "Lets check in to see how you're doing",
+            title1:   "Time to check in!",
+            subtitle: "Let's check in to see how you're doing",
             image:    Image("bg1"),
             onTap:    { showReflection = true }
         ))
