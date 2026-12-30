@@ -109,7 +109,7 @@ struct BannerItem: Identifiable {
     let items: [BannerItem] = [
         BannerItem(id: "a", title1: "Great work out there!", subtitle: "Let's talk about that last run", image: Image("bg2"), onTap: {}, onDismiss: {}),
         BannerItem(id: "b", title1: "Let's Review the Plan", subtitle: "Your plan has been updated", image: Image("bg1"), onTap: {}, onDismiss: {}),
-        BannerItem(id: "c", title1: "Time to check In!", subtitle: "Lets check in to see how you're doing", image: Image("bg1"), onTap: {}),
+        BannerItem(id: "c", title1: "Time to check in!", subtitle: "Let's check in to see how you're doing", image: Image("bg1"), onTap: {}),
     ]
 
     VStack {
