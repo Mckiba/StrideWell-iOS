@@ -59,7 +59,7 @@ struct SignUpScreen: View {
             Spacer()
 
             // Terms
-            Text("By creating an account, you agree to our [Terms](https://stridewell.app/terms) and [Privacy Policy](https://stridewell.app/privacy)")
+            Text(LocalizedStringKey(LegalLinks.notice("By creating an account")))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
