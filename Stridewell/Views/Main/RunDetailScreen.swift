@@ -47,7 +47,7 @@ struct RunDetailScreen: View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
                 // Layer 1 — full-bleed map
-                mapLayer
+                mapLayer(safeBottom: proxy.safeAreaInsets.bottom)
 
                 // Layer 2 — navigation button
                 closeButton
@@ -73,7 +73,7 @@ struct RunDetailScreen: View {
     // MARK: - Map Layer
 
     @ViewBuilder
-    private var mapLayer: some View {
+    private func mapLayer(safeBottom: CGFloat) -> some View {
         if case .loaded(let detail) = detailState,
            let polyline = detail.run.route?.summary_polyline,
            !polyline.isEmpty {
@@ -82,7 +82,8 @@ struct RunDetailScreen: View {
                 startLatLng: detail.run.start_latlng.map {
                     CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1])
                 },
-                bottomInset: mapBottomInset
+                bottomInset: mapBottomInset(safeBottom: safeBottom),
+                safeBottom: safeBottom
             )
             .ignoresSafeArea()
         } else if case .loading = detailState {
@@ -501,14 +502,10 @@ struct RunDetailScreen: View {
 
     // MARK: - Camera Inset
 
-    private var mapBottomInset: CGFloat {
-        if currentDetent == .small {
-            return 80
-        } else if currentDetent == .mid {
-            return UIScreen.main.bounds.height * 0.5
-        } else {
-            return 0
-        }
+    /// Height of the map that the sheet covers. The full sheet hides all of it.
+    private func mapBottomInset(safeBottom: CGFloat) -> CGFloat {
+        guard currentDetent != .full else { return 0 }
+        return detentHeight(currentDetent, totalHeight: UIScreen.main.bounds.height, safeBottom: safeBottom)
     }
 }
 
