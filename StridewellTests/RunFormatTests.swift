@@ -113,4 +113,25 @@ final class RunFormatTests: XCTestCase {
         XCTAssertEqual(FormatUtils.weight(70), "70 kg")
         XCTAssertEqual(FormatUtils.weight(70, unit: .imperial), "154 lb")
     }
+
+    // MARK: - On the run's page
+
+    func testElevationFollowsTheUnit() {
+        XCTAssertEqual(FormatUtils.elevation(42, unit: .metric), "42 m")
+        XCTAssertEqual(FormatUtils.elevation(42, unit: .imperial), "138 ft")
+        XCTAssertEqual(FormatUtils.elevation(-4, unit: .imperial), "-13 ft")
+        XCTAssertEqual(StreamChartType.elevation.yAxisLabel(.metric), "m")
+        XCTAssertEqual(StreamChartType.elevation.yAxisLabel(.imperial), "ft")
+        XCTAssertEqual(StreamChartType.heartRate.yAxisLabel(.imperial), "bpm")
+    }
+
+    func testDifferenceFromThePlanFollowsTheUnit() {
+        XCTAssertEqual(FormatUtils.distanceDelta(152, unit: .metric), "+152 m")
+        XCTAssertEqual(FormatUtils.distanceDelta(152, unit: .imperial), "+0.09 mi")
+        XCTAssertEqual(FormatUtils.distanceDelta(-1609.344, unit: .imperial), "-1.00 mi")
+        XCTAssertEqual(FormatUtils.distanceDelta(-3, unit: .imperial), "0 mi", "never -0.00")
+        XCTAssertEqual(FormatUtils.paceDelta(-8.4, unit: .metric), "-8 s/km")
+        XCTAssertEqual(FormatUtils.paceDelta(-8, unit: .imperial), "-13 s/mi")
+        XCTAssertEqual(FormatUtils.paceDelta(0.2, unit: .imperial), "0 s/mi")
+    }
 }

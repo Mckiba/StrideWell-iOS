@@ -15,7 +15,7 @@ struct RunFormat {
     var distanceUnit: String { unit == .metric ? "km" : "mi" }
     var distanceName: String { FormatUtils.distanceUnitName(unit) }
     var paceUnit: String { unit == .metric ? "/km" : "/mi" }
-    var climbUnit: String { unit == .metric ? "m" : "ft" }
+    var climbUnit: String { FormatUtils.elevationUnit(unit) }
     var lapName: String { unit == .metric ? "Km" : "Mile" }
     /// "mile" or "kilometer".
     var distanceWord: String { unit == .metric ? "kilometer" : "mile" }
@@ -56,7 +56,7 @@ struct RunFormat {
     }
 
     func climb(_ metres: Double) -> String {
-        "\(Int((unit == .metric ? metres : metres * 3.28084).rounded()))"
+        "\(Int(FormatUtils.elevationValue(metres, unit: unit).rounded()))"
     }
 
     // MARK: - Stats
@@ -208,7 +208,7 @@ struct RunFormat {
     /// "190 ft" near by, "0.4 mi" further away.
     func away(_ metres: Double) -> String {
         guard metres >= (unit == .metric ? 1000 : 160.9344) else {
-            let amount = (unit == .metric ? metres : metres * 3.28084) / 10
+            let amount = FormatUtils.elevationValue(metres, unit: unit) / 10
             return "\(Int(amount.rounded()) * 10) \(climbUnit)"
         }
         let far = FormatUtils.distanceValue(metres, unit: unit)

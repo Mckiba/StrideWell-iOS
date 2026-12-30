@@ -74,8 +74,7 @@ struct SplitsTableView: View {
 
     private func elevationLabel(_ gain: Double?) -> String {
         guard let gain, gain != 0 else { return "—" }
-        let sign = gain > 0 ? "+" : ""
-        return "\(sign)\(Int(gain.rounded()))m"
+        return "\(gain > 0 ? "+" : "")\(FormatUtils.elevation(gain, unit: unit))"
     }
 }
 
