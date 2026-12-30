@@ -34,6 +34,7 @@ struct RunPausedView: View {
             sport: recorder.session?.sport ?? .run,
             weightKg: settingsStore.calorieWeightKg,
             countsAsWorkout: countsAsWorkout,
+            showsRoute: recorder.route != nil,
             format: RunFormat(unit: settingsStore.unitSystem),
             camera: camera,
             look: $look,
@@ -61,6 +62,7 @@ struct RunPausedContent<MapContent: View>: View {
     let weightKg: Double?
     /// Saving completes today's planned workout.
     let countsAsWorkout: Bool
+    var showsRoute = false
     let format: RunFormat
     let camera: RunMapCamera
     @Binding var look: RunMapLook
@@ -87,6 +89,11 @@ struct RunPausedContent<MapContent: View>: View {
                 }
                 .padding(14)
                 Spacer(minLength: 0)
+                if showsRoute {
+                    RouteCredit(look: .onMap)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(EdgeInsets(top: 0, leading: 14, bottom: 10, trailing: 14))
+                }
                 panel
             }
             .accessibilityHidden(question != nil)

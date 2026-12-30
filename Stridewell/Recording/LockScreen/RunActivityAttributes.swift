@@ -22,6 +22,8 @@ nonisolated struct RunActivityAttributes: ActivityAttributes {
         /// 0 to 1; nil without a target.
         var progress: Double?
         var remaining: String?
+        /// Missing in cards from before routes.
+        var isOffRoute: Bool?
     }
 
     let title: String

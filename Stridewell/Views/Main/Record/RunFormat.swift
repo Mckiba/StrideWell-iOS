@@ -116,6 +116,12 @@ struct RunFormat {
         }
     }
 
+    /// The same, beside what is left of a route.
+    func leftToGoal(_ progress: RunProgress?) -> RunStat? {
+        guard let progress, let stat = remaining(progress) else { return nil }
+        return progress.isReached ? stat : RunStat(label: "Left to goal", value: stat.value, unit: stat.unit)
+    }
+
     /// Total time at a distance target, or total distance at a time target.
     /// Nothing to estimate once it is reached.
     func estimatedFinish(_ progress: RunProgress?) -> RunStat? {
@@ -127,6 +133,111 @@ struct RunFormat {
         case .distance: return RunStat(label: "Est. finish", value: time(finish))
         case .time:     return RunStat(label: "Est. finish", value: distance(finish), unit: distanceUnit)
         }
+    }
+
+    // MARK: - Routes
+
+    /// "5.91 mi, 104 ft climb"
+    func routeSummary(_ route: PlannedRoute) -> String {
+        "\(distance(route.distance_m)) \(distanceUnit), \(climb(route.climb_m)) \(climbUnit) climb"
+    }
+
+    /// "53 min", "2 hr 6 min".
+    func routeTime(_ route: PlannedRoute) -> String { minutesWords(route.duration_s) }
+
+    func routeStats(_ route: PlannedRoute) -> [RunStat] {
+        let minutes = Int((route.duration_s / 60).rounded())
+        return [
+            RunStat(label: "Distance", value: distance(route.distance_m), unit: distanceUnit),
+            RunStat(label: "Climb", value: climb(route.climb_m), unit: climbUnit),
+            minutes < 60 ? RunStat(label: "Est. time", value: "\(minutes)", unit: "min")
+                : RunStat(label: "Est. time", value: String(format: "%d:%02d", minutes / 60, minutes % 60), unit: "hr")
+        ]
+    }
+
+    /// "6-mile", "45-minute".
+    func loopLength(_ target: RunGoal) -> String {
+        switch target.kind {
+        case .distance: return "\(distanceShort(target.value))-\(distanceWord)"
+        case .time:     return "\(Int((target.value / 60).rounded()))-minute"
+        }
+    }
+
+    func savedCount(_ count: Int) -> String { "\(count) saved route\(count == 1 ? "" : "s")" }
+
+    /// "Created on December 21, 2026"
+    func savedOn(_ route: PlannedRoute) -> String? {
+        guard let text = route.created_at,
+              let date = try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: text.contains("."))) else { return nil }
+        return "Created on \(date.formatted(.dateTime.month(.wide).day().year()))"
+    }
+
+    /// "The shortest way back is 3.1 miles, 0.5 more than you have left"
+    func shortestWayBack(_ metres: Double, left: Double?) -> String {
+        let way = "The shortest way back is \(distanceWords(metres))"
+        guard let left, metres > left else { return way }
+        let extra = distanceShort(metres - left)
+        return Double(extra) == 0 ? way : "\(way), \(extra) more than you have left"
+    }
+
+    /// "161 to 234 ft"
+    func heights(_ elevation: [Double]) -> String? {
+        guard let low = elevation.min(), let high = elevation.max() else { return nil }
+        return "\(climb(low)) to \(climb(high)) \(climbUnit)"
+    }
+
+    /// "187 ft at 1.24 mi".
+    func height(on line: RouteLine, at along: Double) -> String? {
+        line.elevation(at: along).map { "\(climb($0)) \(climbUnit) at \(distance(along)) \(distanceUnit)" }
+    }
+
+    func leftOnRoute(_ progress: RouteProgress) -> RunStat {
+        RunStat(label: "Left on route", value: distanceLeft(progress.left), unit: distanceUnit)
+    }
+
+    func climbLeft(_ progress: RouteProgress) -> RunStat {
+        RunStat(label: "Climb left", value: climb(progress.climbLeft), unit: climbUnit)
+    }
+
+    /// Total time at the end of the route, at the average pace so far.
+    func routeFinish(_ progress: RouteProgress, _ metrics: RunMetrics) -> RunStat {
+        RunStat(label: "Est. finish", value: metrics.averagePace.map { time(metrics.moving + $0 * progress.left / 1000) }
+            ?? Self.missing)
+    }
+
+    /// "190 ft" near by, "0.4 mi" further away.
+    func away(_ metres: Double) -> String {
+        guard metres >= (unit == .metric ? 1000 : 160.9344) else {
+            let amount = (unit == .metric ? metres : metres * 3.28084) / 10
+            return "\(Int(amount.rounded()) * 10) \(climbUnit)"
+        }
+        let far = FormatUtils.distanceValue(metres, unit: unit)
+        return "\(String(format: far < 10 ? "%.1f" : "%.0f", far)) \(distanceUnit)"
+    }
+
+    /// "0.1 mi to the start, straight ahead"
+    func toStart(_ distance: Double, direction: Double, heading: Double?) -> String {
+        "\(away(distance)) to the start, \(Self.way(direction, heading: heading))"
+    }
+
+    /// From where the athlete is heading, or by compass before they move.
+    static func way(_ direction: Double, heading: Double?) -> String {
+        guard let heading else {
+            let names = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
+            return "to the \(names[Int((direction / 45).rounded()) % 8])"
+        }
+        let turn = (direction - heading + 540).truncatingRemainder(dividingBy: 360) - 180
+        switch turn {
+        case -30...30:  return "straight ahead"
+        case 30...140:  return "to your right"
+        case -140 ... -30: return "to your left"
+        default:        return "behind you"
+        }
+    }
+
+    /// "You're 190 ft from Woodland Park Loop."
+    func offRoute(_ distance: Double, from route: String) -> String {
+        "You're \(away(distance)) from \(route)."
     }
 
     // MARK: - The athlete's own page

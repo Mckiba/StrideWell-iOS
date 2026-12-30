@@ -63,7 +63,7 @@ private struct RunCard: View {
             HStack {
                 Text(attributes.title)
                 Spacer()
-                Text(status).foregroundStyle(Palette.label)
+                Text(status).foregroundStyle(warnsOffRoute ? Palette.amber : Palette.label)
             }
             .font(.sofia(15, .semibold))
             HStack(alignment: .center, spacing: 8) {
@@ -85,8 +85,11 @@ private struct RunCard: View {
 
     private var status: String {
         if isStale { return "Open Stridewell to continue" }
+        if warnsOffRoute { return "Off route" }
         return state.isPaused ? "Paused" : "Recording"
     }
+
+    private var warnsOffRoute: Bool { state.isOffRoute == true && !isStale && !state.isPaused }
 
     private func number(_ value: some View, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -157,6 +160,7 @@ private enum Palette {
     static let label = color(0xA9ACA6)
     static let blue = color(0x3684FC)
     static let link = color(0x7DB1FF)
+    static let amber = color(0xFFB454)
     static let idle = color(0x8B8F88)
     static let track = color(0x42463F)
 
@@ -191,6 +195,10 @@ private extension RunActivityAttributes.ContentState {
         isPaused: true, timerStart: Date().addingTimeInterval(-1852), time: "30:52", distance: "3.42", pace: "9:02",
         progress: 0.57, remaining: "2.58 mi left"
     )
+    static let offRoute = RunActivityAttributes.ContentState(
+        isPaused: false, timerStart: Date().addingTimeInterval(-201), time: "3:21", distance: "0.37", pace: "9:04",
+        progress: 0.06, remaining: "5.63 mi left", isOffRoute: true
+    )
     static let open = RunActivityAttributes.ContentState(
         isPaused: false, timerStart: Date().addingTimeInterval(-4210), time: "1:10:10", distance: "8.02", pace: "8:45",
         progress: nil, remaining: nil
@@ -202,6 +210,7 @@ private extension RunActivityAttributes.ContentState {
 } contentStates: {
     RunActivityAttributes.ContentState.running
     RunActivityAttributes.ContentState.paused
+    RunActivityAttributes.ContentState.offRoute
     RunActivityAttributes.ContentState.open
 }
 

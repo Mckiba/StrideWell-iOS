@@ -31,6 +31,27 @@ extension RunSession {
     )
 }
 
+extension PlannedRoute {
+    /// Nearly six miles around a lake and a park.
+    static let sample: PlannedRoute = {
+        let line = (0...120).map { step -> CLLocationCoordinate2D in
+            let angle = Double(step) / 120 * 2 * .pi
+            let radius = 0.0128 * (1 + 0.16 * sin(2 * angle) + 0.08 * cos(5 * angle))
+            return CLLocationCoordinate2D(latitude: 47.672 + radius * cos(angle), longitude: -122.342 + radius * 1.3 * sin(angle))
+        }
+        let elevation = (0...96).map { step -> Double in
+            let mile = Double(step)
+            return 58 + 9 * sin(mile / 9) * exp(-mile / 60) + 3 * cos(mile / 5)
+        }
+        return PlannedRoute(
+            id: "sample", name: "Woodland Park Loop", description: "Flat, quiet streets and park paths",
+            place: "Seattle, WA", distance_m: 9511, climb_m: 31.7, duration_s: 3190, polyline: PolylineEncoder.encode(line),
+            elevation_m: elevation,
+            created_at: "2026-12-21T18:04:00.000Z"
+        )
+    }()
+}
+
 extension RunTracker {
     /// Six miles around a loop at an easy pace, with a hill.
     static let sample: RunTracker = {
