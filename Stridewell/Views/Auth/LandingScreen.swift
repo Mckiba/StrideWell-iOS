@@ -112,7 +112,7 @@ struct LandingScreen: View {
                     .disabled(isLoadingApple || isLoadingGoogle)
 
                     // Terms
-                    Text("By continuing, you agree to our [Terms](https://scalloped-trail-216.notion.site/STRIDEWELL-TERMS-OF-SERVICE-33d06c0a85208020a9a2daa17a06a23b) and [Privacy Policy](https://scalloped-trail-216.notion.site/STRIDEWELL-PRIVACY-POLICY-33d06c0a852080bb9b10c3c801483bf8)")
+                    Text(LocalizedStringKey(LegalLinks.notice("By continuing")))
                         .font(.caption)
                         .foregroundStyle(.white.opacity(0.5))
                         .multilineTextAlignment(.center)
