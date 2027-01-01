@@ -25,7 +25,8 @@ final class RoutesStore {
         case shortestWayBack(PlannedRoute)
         /// Nothing this long starts here.
         case none
-        case outsideMap
+        /// With where suggested routes do work, when the backend says so.
+        case outsideMap(String?)
         /// Nil when the backend could not be reached.
         case failed(String?)
 
@@ -131,7 +132,7 @@ final class RoutesStore {
         switch suggestions.status {
         case .found where !routes.isEmpty: return .found(routes)
         case .shortestWayBack:             return routes.first.map { .shortestWayBack($0) } ?? .none
-        case .outsideMap:                  return .outsideMap
+        case .outsideMap:                  return .outsideMap(suggestions.message)
         case .found, .none:                return .none
         case .failed, .replaced, .pending: return .failed(nil)
         }

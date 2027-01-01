@@ -219,6 +219,15 @@ struct RouteMessage: View {
     }
 }
 
+extension RouteMessage {
+    /// For a place without suggested routes.
+    static func outsideMap(_ coverage: String?, seeSaved: @escaping () -> Void) -> RouteMessage {
+        RouteMessage(symbol: "mappin.and.ellipse", title: "Not available here yet",
+                     message: "\(coverage ?? "Suggested routes don't cover this place yet.") Your saved routes still work anywhere.",
+                     button: "See Saved Routes", action: seeSaved)
+    }
+}
+
 // MARK: - Elevation
 
 /// The route's height from start to finish; what has been run is blue. A finger
