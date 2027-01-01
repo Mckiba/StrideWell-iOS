@@ -368,10 +368,8 @@ struct RoutesView: View {
                 RouteMessage(symbol: RouteSymbol.route, title: "No loops this long here",
                              message: "Try a shorter length, or move the map and search from another place.",
                              button: "Change Length") { picksLength = true }
-            case .outsideMap:
-                RouteMessage(symbol: "mappin.and.ellipse", title: "Not available here yet",
-                             message: "Suggested routes work in Washington state for now. Your saved routes still work anywhere.",
-                             button: "See Saved Routes") { withAnimation(.snappy) { tab = .saved } }
+            case .outsideMap(let coverage):
+                RouteMessage.outsideMap(coverage) { withAnimation(.snappy) { tab = .saved } }
             case .failed(let reason?):
                 RouteMessage(symbol: RouteSymbol.route, title: "Couldn't find routes", message: "\(reason).",
                              button: "Change Length") { picksLength = true }
@@ -642,5 +640,10 @@ private struct RoutePanel<Header: View, Content: View>: View {
     }
     .padding()
     .background(RecordColor.background)
+}
+
+#Preview("Outside the map") {
+    RouteMessage.outsideMap("Suggested routes work in Idaho, Oregon, and Washington for now.") {}
+        .background(RecordColor.background)
 }
 #endif

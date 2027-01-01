@@ -136,10 +136,8 @@ struct SwitchRouteView: View {
             RouteMessage(symbol: RouteSymbol.route, title: "No way back found",
                          message: "There is no route from here to your start on our map.", button: "See Saved Routes",
                          action: showSaved)
-        case .outsideMap:
-            RouteMessage(symbol: "mappin.and.ellipse", title: "Not available here yet",
-                         message: "Suggested routes work in Washington state for now. Your saved routes still work anywhere.",
-                         button: "See Saved Routes", action: showSaved)
+        case .outsideMap(let coverage):
+            RouteMessage.outsideMap(coverage, seeSaved: showSaved)
         case .failed(let reason):
             RouteMessage(symbol: connectivityStore.isOffline ? "wifi.exclamationmark" : "exclamationmark.triangle",
                          title: "Couldn't load routes",

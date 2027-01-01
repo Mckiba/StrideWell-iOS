@@ -90,13 +90,22 @@ final class RoutesStoreTests: XCTestCase {
     func testEveryOtherOutcome() async {
         let none = await search([answer("none")]), outside = await search([answer("outside_map")])
         XCTAssertEqual(none.search, .none)
-        XCTAssertEqual(outside.search, .outsideMap)
+        XCTAssertEqual(outside.search, .outsideMap(nil))
         let failed = await search([answer("failed")]), replaced = await search([answer("replaced")])
         XCTAssertEqual(failed.search, .failed(nil))
         XCTAssertEqual(replaced.search, .failed(nil))
         let back = await search([answer("shortest_way_back", [Self.suggested("Straight back")])])
         guard case .shortestWayBack(let route) = back.search else { return XCTFail("\(back.search)") }
         XCTAssertEqual(route.name, "Straight back")
+    }
+
+    func testOutsideTheMapSaysWhereRoutesWork() async {
+        let says = "Suggested routes work in Idaho, Oregon, and Washington for now."
+        let store = await search([.status(200, body: #"{"id":"s1","status":"outside_map","routes":[],"message":"\#(says)"}"#)])
+        XCTAssertEqual(store.search, .outsideMap(says))
+        XCTAssertEqual(RouteMessage.outsideMap(says) {}.message, "\(says) Your saved routes still work anywhere.")
+        XCTAssertEqual(RouteMessage.outsideMap(nil) {}.message,
+                       "Suggested routes don't cover this place yet. Your saved routes still work anywhere.")
     }
 
     func testOneLostAnswerDoesNotEndTheSearch() async {
@@ -304,7 +313,7 @@ final class RoutesStoreTests: XCTestCase {
         XCTAssertNil(store.request)
         XCTAssertNil(store.terrain)
         XCTAssertFalse(RoutesStore.Search.failed(nil).isAnswered)
-        XCTAssertTrue(RoutesStore.Search.outsideMap.isAnswered)
+        XCTAssertTrue(RoutesStore.Search.outsideMap(nil).isAnswered)
     }
 
     // MARK: - What to look for

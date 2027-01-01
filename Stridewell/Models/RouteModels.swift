@@ -108,6 +108,8 @@ nonisolated struct RouteSuggestions: Decodable, Sendable {
     let id: String
     let status: Status
     let routes: [Route]
+    /// Where suggested routes work, for a place outside the map.
+    let message: String?
     /// What the search uses; only in the first answer.
     let terrain: RouteTerrain?
     let surface: RouteSurface?
